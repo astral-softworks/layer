@@ -10496,7 +10496,8 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 		Parent = track,
 	})
 	self.TabBar = tabs
-	List(tabs, 2, Enum.FillDirection.Horizontal)
+	const tab_gap = 8
+	List(tabs, tab_gap, Enum.FillDirection.Horizontal)
 	const native = game:GetService("TweenService")
 	const slide = TweenInfo.new(0.34, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	const follow = TweenInfo.new(0.56, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
@@ -10523,7 +10524,7 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 			if selected then
 				left, width = x, w
 			end
-			x += w + 2
+			x += w + tab_gap
 			if moving and tab.pill_target == w and tab.pill_inner == inner then
 				continue
 			end
@@ -10551,7 +10552,7 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 			end
 		end
 
-		const total = math.max(0, x - 2)
+		const total = math.max(0, x - tab_gap)
 		const basis = math.max(1, full + 30 * count)
 		track.Size = UDim2.fromOffset(basis, 36)
 		scroll.CanvasSize = UDim2.fromOffset(total, 0)
@@ -10640,14 +10641,14 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 		view = math.max(0, frame_width - left - right - 38)
 
 		const count = #self.Tabs
-		full, small = -2, -2
+		full, small = -tab_gap, -tab_gap
 		for _, tab in self.Tabs do
 			const base = tab.Icon and tab.Icon.Size.X.Offset or tab.text_width
 			const text = tab.Icon and tab.text_width + 7 or 0
 			tab.pill_min = base
 			tab.pill_text = text
-			full += base + text + 2
-			small += base + 2
+			full += base + text + tab_gap
+			small += base + tab_gap
 		end
 		compact = full + 20 * count > view
 		self:move_tab_pill(self.ActiveTab and self.ActiveTab.Button, self.Visible and dock.Visible, true)
