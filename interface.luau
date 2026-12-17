@@ -10509,6 +10509,7 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 	function self:move_tab_pill(button, animate, resizing)
 		const info = resizing and follow or slide
 		const moving = animate and marker.Visible and AnimationInfo("Tab").Time > 0
+		const count = #self.Tabs
 		const spacing = 12
 		local x, left, width, used = 0, 0, 0, 0
 		for index, tab in self.Tabs do
