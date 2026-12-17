@@ -9076,7 +9076,9 @@ function Window:Tab(name, icon)
 	local rowList = List(row, side and 6 or 7, Enum.FillDirection.Horizontal)
 	rowList.VerticalAlignment = Enum.VerticalAlignment.Center
 
-	local icon = AttachIcon(row, opts.Icon, Theme.TextDim, 15, opts.Icon)
+	const icon_name = opts.Icon or (string.lower(title) == "settings" and "settings" or nil)
+	const heroicon = string.lower(title) == "settings" and "cog-6-tooth" or icon_name
+	local icon = AttachIcon(row, icon_name, Theme.TextDim, 15, heroicon)
 	if icon then
 		icon.Position = UDim2.fromOffset(0, 0)
 		icon.LayoutOrder = 1
