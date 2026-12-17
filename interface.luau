@@ -10509,11 +10509,7 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 	function self:move_tab_pill(button, animate, resizing)
 		const info = resizing and follow or slide
 		const moving = animate and marker.Visible and AnimationInfo("Tab").Time > 0
-		const active = self.ActiveTab
-		const content = compact and (small + (active and active.pill_text or 0)) or full
-		const count = #self.Tabs
-		const limit = compact and 18 + 12 * view / math.max(1, full + 20 * count) or 26
-		const spacing = math.clamp((view - content) / math.max(1, count), 12, limit)
+		const spacing = 12
 		local x, left, width, used = 0, 0, 0, 0
 		for index, tab in self.Tabs do
 			const selected = tab.Button == button
