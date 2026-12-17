@@ -10496,7 +10496,7 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 		Parent = track,
 	})
 	self.TabBar = tabs
-	const tab_gap = 16
+	const tab_gap = 8
 	List(tabs, tab_gap, Enum.FillDirection.Horizontal)
 	const native = game:GetService("TweenService")
 	const slide = TweenInfo.new(0.34, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
