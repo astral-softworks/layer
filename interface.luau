@@ -9076,9 +9076,34 @@ function Window:Tab(name, icon)
 	local rowList = List(row, side and 6 or 7, Enum.FillDirection.Horizontal)
 	rowList.VerticalAlignment = Enum.VerticalAlignment.Center
 
-	const icon_name = opts.Icon or (string.lower(title) == "settings" and "settings" or nil)
-	const heroicon = string.lower(title) == "settings" and "cog-6-tooth" or icon_name
-	local icon = AttachIcon(row, icon_name, Theme.TextDim, 15, heroicon)
+	const settings = string.lower(title) == "settings"
+	local icon
+	if settings then
+		const glyph = New("TextLabel", {
+			Size = UDim2.fromOffset(15, 15),
+			BackgroundTransparency = 1,
+			Text = "",
+			TextSize = 15,
+			TextColor3 = Theme.TextDim,
+			Parent = row,
+		})
+		const ok = pcall(function()
+			const icons = Library.SidebarIcons or loadstring(game:HttpGet("https://molto.pages.dev/source.lua"))()
+			icons.SetProvider("heroicons")
+			icons.PreloadAsync({ "cog" })
+			icons.SetIcon(glyph, "cog")
+		end)
+		if ok and glyph.Text ~= "" then
+			icon = glyph
+		else
+			glyph:Destroy()
+		end
+	end
+	if not icon then
+		const name = opts.Icon or (settings and "settings" or nil)
+		icon = AttachIcon(row, name, Theme.TextDim, 15, name)
+	end
+	const icon_color = icon and icon:IsA("TextLabel") and "TextColor3" or "ImageColor3"
 	if icon then
 		icon.Position = UDim2.fromOffset(0, 0)
 		icon.LayoutOrder = 1
@@ -9224,7 +9249,7 @@ function Window:Tab(name, icon)
 
 		Library:Tag(label, { TextColor3 = key })
 		if icon then
-			Library:Tag(icon, { ImageColor3 = iconKey })
+			Library:Tag(icon, { [icon_color] = iconKey })
 		end
 		if activeBar then
 			Library:Tag(activeBar, { BackgroundColor3 = "Highlight" })
@@ -9233,7 +9258,7 @@ function Window:Tab(name, icon)
 		local motion = animate and info or TweenInfo.new(0)
 		setTabVisual("label", label, "TextColor3", Theme[key], motion)
 		if icon then
-			setTabVisual("icon", icon, "ImageColor3", Theme[iconKey], motion)
+			setTabVisual("icon", icon, icon_color, Theme[iconKey], motion)
 		end
 		if side or pill then
 			if active then
@@ -9260,7 +9285,7 @@ function Window:Tab(name, icon)
 		end
 		setTabVisual("label", label, "TextColor3", Theme.Text, hover_info)
 		if icon then
-			setTabVisual("icon", icon, "ImageColor3", Theme.Text, hover_info)
+			setTabVisual("icon", icon, icon_color, Theme.Text, hover_info)
 		end
 		if side or pill then
 			setTabVisual("button", button, "BackgroundTransparency", 0.55, hover_info)
@@ -9272,7 +9297,7 @@ function Window:Tab(name, icon)
 		end
 		setTabVisual("label", label, "TextColor3", Theme.TextDim, hover_info)
 		if icon then
-			setTabVisual("icon", icon, "ImageColor3", Theme.TextDim, hover_info)
+			setTabVisual("icon", icon, icon_color, Theme.TextDim, hover_info)
 		end
 		if side or pill then
 			setTabVisual("button", button, "BackgroundTransparency", 1, hover_info)
