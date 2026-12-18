@@ -16034,8 +16034,8 @@ function Library:CreateWatermark(opts)
 			const bounds = gui.AbsoluteSize
 			const panel_size = panel.Size
 			const size = Vector2.new(
-				bounds.X * panel_size.X.Scale + panel_size.X.Offset,
-				bounds.Y * panel_size.Y.Scale + panel_size.Y.Offset
+				(bounds.X * panel_size.X.Scale + panel_size.X.Offset) * surface.Size.X.Scale,
+				(bounds.Y * panel_size.Y.Scale + panel_size.Y.Offset) * surface.Size.Y.Scale
 			) * scale.Scale
 			const origin = surface.AbsolutePosition
 			const center = origin + surface.AbsoluteSize * 0.5
@@ -16151,6 +16151,7 @@ function Library:CreateWatermark(opts)
 		panel:GetPropertyChangedSignal("Visible"):Connect(schedule)
 		surface:GetPropertyChangedSignal("AbsolutePosition"):Connect(schedule)
 		surface:GetPropertyChangedSignal("AbsoluteSize"):Connect(schedule)
+		surface:GetPropertyChangedSignal("Size"):Connect(schedule)
 		surface:GetPropertyChangedSignal("BackgroundColor3"):Connect(schedule)
 		stroke:GetPropertyChangedSignal("Color"):Connect(schedule)
 		scale:GetPropertyChangedSignal("Scale"):Connect(schedule)
@@ -16522,7 +16523,13 @@ do
 			end
 			local logoPosition = motion.LogoPosition
 			local layout = motion.Layout
-			local w, h = math.max(1, layout.X + (motion.pulse or 0)), math.max(1, layout.Y)
+			local w, h = math.max(1, layout.X), math.max(1, layout.Y)
+			const pulse = motion.pulse or 0
+			const surface = stroke.Parent
+			const stretch = UDim2.fromScale(1 + pulse / w, 1 + pulse * 0.4 / h)
+			if surface.Size ~= stretch then
+				surface.Size = stretch
+			end
 			local goal = motion.ShapeGoal
 			local size = UDim2.fromOffset(goal.X, goal.Y)
 			if layout ~= goal then
@@ -16598,12 +16605,12 @@ do
 			stepShape(motion, dt)
 			if motion.pulse_time then
 				motion.pulse_time += dt
-				const t = math.min(motion.pulse_time / 0.34, 1)
+				const t = math.min(motion.pulse_time / 0.42, 1)
 				if t == 1 then
 					motion.pulse_time = nil
 					motion.pulse = 0
 				else
-					motion.pulse = motion.pulse_start * (1 - t) ^ 4 + 18 * math.sin(2 * math.pi * t) * (1 - t) ^ 2
+					motion.pulse = motion.pulse_start * (1 - t) ^ 5 + 15 * math.sin(3 * math.pi * t) * (1 - t) ^ 2
 				end
 			end
 			if motion.ShapeElapsed == motion.ShapeDuration and not motion.pulse_time then
@@ -16755,7 +16762,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 	local animate = self.Animations.Enabled ~= false
 	local continued = activity.Frame.Visible and not activity.Returning
 	const bounce = animate and continued and activity.Active and not phase and not sliderEdit
-		and not activity.SliderEdit and activity.Title == title and activity.ToggleState ~= enabled
+		and activity.ToggleState ~= enabled
 		and activity.toggle_source == (source or title)
 	activity.toggle_source = source or title
 	local brand = self.WatermarkContent
