@@ -5659,7 +5659,7 @@ function Elements:Toggle(opts)
 			if changed and not Library.LoadingConfig and Library.WatermarkEnabled
 				and not (owner.Float and owner.Float.RegisterSlider)
 			then
-				Library:ShowWatermarkToggle(opts.Text, state, read_gear_toggle, readGearSlider)
+				Library:ShowWatermarkToggle(opts.Text, state, read_gear_toggle, readGearSlider, false, nil, nil, nil, row)
 			end
 			Library:SafeCallback(opts.Text or "toggle", opts.Callback, state)
 		end
@@ -16481,7 +16481,7 @@ do
 		motion.LogoPosition = motion.LogoStart:Lerp(motion.LogoGoal, progress)
 	end
 
-	function setWatermarkShape(library, width, borderKey, duration, height)
+	function setWatermarkShape(library, width, borderKey, duration, height, bounce)
 		local activity = library.WatermarkActivity
 		local panel, stroke = library.WatermarkPanel, library.WatermarkStroke
 		local logo = activity.Logo
@@ -16522,7 +16522,7 @@ do
 			end
 			local logoPosition = motion.LogoPosition
 			local layout = motion.Layout
-			local w, h = math.max(1, layout.X), math.max(1, layout.Y)
+			local w, h = math.max(1, layout.X + (motion.pulse or 0)), math.max(1, layout.Y)
 			local goal = motion.ShapeGoal
 			local size = UDim2.fromOffset(goal.X, goal.Y)
 			if layout ~= goal then
@@ -16566,6 +16566,8 @@ do
 		end
 		if duration <= 0 or library.Animations.Enabled == false then
 			stop()
+			motion.pulse_time = nil
+			motion.pulse = 0
 			motion.ShapeElapsed = motion.ShapeDuration
 			motion.Layout = motion.ShapeGoal
 			motion.text_layout = motion.ShapeGoal
@@ -16580,7 +16582,11 @@ do
 			const outline_info = islandMotionInfo(duration * 0.75, islandFadeEase)
 			activity.Outline = TweenTheme(stroke, "Color", borderKey, outline_info)
 		end
-		if activity.Resize or motion.ShapeElapsed == motion.ShapeDuration then
+		if bounce then
+			motion.pulse_start = motion.pulse or 0
+			motion.pulse_time = 0
+		end
+		if activity.Resize or (motion.ShapeElapsed == motion.ShapeDuration and not motion.pulse_time) then
 			return
 		end
 
@@ -16590,7 +16596,17 @@ do
 				return
 			end
 			stepShape(motion, dt)
-			if motion.ShapeElapsed == motion.ShapeDuration then
+			if motion.pulse_time then
+				motion.pulse_time += dt
+				const t = math.min(motion.pulse_time / 0.34, 1)
+				if t == 1 then
+					motion.pulse_time = nil
+					motion.pulse = 0
+				else
+					motion.pulse = motion.pulse_start * (1 - t) ^ 4 + 18 * math.sin(2 * math.pi * t) * (1 - t) ^ 2
+				end
+			end
+			if motion.ShapeElapsed == motion.ShapeDuration and not motion.pulse_time then
 				stop()
 			end
 			draw()
@@ -16697,7 +16713,7 @@ function Library:island_ongoing(name, text: string?)
 	end
 end
 
-function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sliderEdit, phase, subtitle, deadline)
+function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sliderEdit, phase, subtitle, deadline, source)
 	local activity = self.WatermarkActivity
 	local panel = self.WatermarkPanel
 	if not self.WatermarkEnabled or not activity or not panel or not panel.Visible then
@@ -16715,6 +16731,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 				enabled = enabled,
 				read_toggle = read_toggle,
 				read_slider = readSlider,
+				source = source,
 				deadline = os.clock() + hold,
 			}
 		end
@@ -16737,6 +16754,10 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 
 	local animate = self.Animations.Enabled ~= false
 	local continued = activity.Frame.Visible and not activity.Returning
+	const bounce = animate and continued and activity.Active and not phase and not sliderEdit
+		and not activity.SliderEdit and activity.Title == title and activity.ToggleState ~= enabled
+		and activity.toggle_source == (source or title)
+	activity.toggle_source = source or title
 	local brand = self.WatermarkContent
 	activity.Slider = readSlider
 	activity.SliderEdit = sliderEdit == true
@@ -16810,7 +16831,8 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			width,
 			"WindowBorder",
 			animate and (initial and 0.32 or 0.20) or 0,
-			layout.Height
+			layout.Height,
+			initial and bounce
 		)
 	end
 
@@ -16994,7 +17016,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 				activity.ongoing = false
 				if self:ShowWatermarkToggle(
 					pending.name, pending.enabled, pending.read_toggle, pending.read_slider,
-					false, nil, nil, pending.deadline
+					false, nil, nil, pending.deadline, pending.source
 				) then
 					return
 				end
