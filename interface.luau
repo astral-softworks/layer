@@ -8992,9 +8992,9 @@ function Window:Tab(name, icon)
 			Animated = false,
 			FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			EasingStyle = Enum.EasingStyle.Exponential,
+			EasingStyle = Enum.EasingStyle.Quart,
 			EasingDirection = Enum.EasingDirection.Out,
-			TweenTime = 0.50,
+			TweenTime = 0.46,
 			GamepadInputEnabled = false,
 			ScrollWheelInputEnabled = false,
 			TouchInputEnabled = false,
@@ -9415,12 +9415,9 @@ function Window:SetTab(tab)
 	pages:JumpTo(tab.Page)
 	if self.Visible and AnimationInfo("Tab").Time > 0 and start ~= 0 then
 		strip.Position = horizontal and UDim2.fromScale(start, 0) or UDim2.fromScale(0, start)
-		self.page_motion = Tween(strip, { Position = UDim2.fromScale(0, 0) }, {
-			Time = pages.TweenTime,
-			ProgressCurve = function(t)
-				return (1 - 2 ^ (-10 * t)) / (1 - 2 ^ -10)
-			end,
-		})
+		const info = TweenInfo.new(pages.TweenTime, pages.EasingStyle, pages.EasingDirection)
+		self.page_motion = game:GetService("TweenService"):Create(strip, info, { Position = UDim2.fromScale(0, 0) })
+		self.page_motion:Play()
 	else
 		strip.Position = UDim2.fromScale(0, 0)
 	end
@@ -10526,7 +10523,7 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 	const tab_gap = 4
 	List(tabs, tab_gap, Enum.FillDirection.Horizontal)
 	const native = game:GetService("TweenService")
-	const slide = TweenInfo.new(0.34, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	const slide = TweenInfo.new(0.46, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	const follow = TweenInfo.new(0.56, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 	const actions = self.Footer and self.Footer:FindFirstChildOfClass("UIListLayout")
 	local motion, pan, resize
@@ -11432,7 +11429,7 @@ function Library:Window(opts)
 		Corner(pill, 18)
 		subpixel_capsule(pill, false, true)
 		const native = game:GetService("TweenService")
-		const slide = TweenInfo.new(0.34, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+		const slide = TweenInfo.new(0.46, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 		local motion, goal
 
 		function window:move_tab_pill(button, animate)
