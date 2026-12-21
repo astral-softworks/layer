@@ -16038,7 +16038,7 @@ function Library:CreateWatermark(opts)
 				(bounds.Y * panel_size.Y.Scale + panel_size.Y.Offset) * surface.Size.Y.Scale
 			) * scale.Scale
 			const origin = surface.AbsolutePosition
-			const center = origin + surface.AbsoluteSize * 0.5
+			const center = panel.AbsolutePosition + panel.AbsoluteSize * 0.5
 			const thickness = stroke.Thickness * scale.Scale
 			const fill, border = surface.BackgroundColor3, stroke.Color
 			if size == last_size and center == last_center and thickness == last_thickness
@@ -16526,7 +16526,7 @@ do
 			local w, h = math.max(1, layout.X), math.max(1, layout.Y)
 			const pulse = motion.pulse or 0
 			const surface = stroke.Parent
-			const stretch = UDim2.fromScale(1 + pulse / w, 1 + pulse * 0.4 / h)
+			const stretch = UDim2.fromScale(1 + pulse / w, 1 + pulse * 0.34 / h)
 			if surface.Size ~= stretch then
 				surface.Size = stretch
 			end
@@ -16605,12 +16605,15 @@ do
 			stepShape(motion, dt)
 			if motion.pulse_time then
 				motion.pulse_time += dt
-				const t = math.min(motion.pulse_time / 0.42, 1)
+				const t = math.min(motion.pulse_time / 0.36, 1)
 				if t == 1 then
 					motion.pulse_time = nil
 					motion.pulse = 0
 				else
-					motion.pulse = motion.pulse_start * (1 - t) ^ 5 + 15 * math.sin(3 * math.pi * t) * (1 - t) ^ 2
+					const rise = math.min(t * 3, 1)
+					const settle = math.max((t * 3 - 1) * 0.5, 0)
+					const peak = motion.pulse_start + (6 - motion.pulse_start) * rise * rise * (3 - 2 * rise)
+					motion.pulse = peak * (1 - settle * settle * (3 - 2 * settle))
 				end
 			end
 			if motion.ShapeElapsed == motion.ShapeDuration and not motion.pulse_time then
