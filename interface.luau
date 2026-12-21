@@ -8992,7 +8992,7 @@ function Window:Tab(name, icon)
 			Animated = false,
 			FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			EasingStyle = Enum.EasingStyle.Sine,
+			EasingStyle = Enum.EasingStyle.Exponential,
 			EasingDirection = Enum.EasingDirection.InOut,
 			TweenTime = 0.38,
 			GamepadInputEnabled = false,
@@ -10523,7 +10523,7 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 	const tab_gap = 4
 	List(tabs, tab_gap, Enum.FillDirection.Horizontal)
 	const native = game:GetService("TweenService")
-	const slide = TweenInfo.new(0.38, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+	const slide = TweenInfo.new(0.38, Enum.EasingStyle.Exponential, Enum.EasingDirection.InOut)
 	const follow = TweenInfo.new(0.56, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 	const actions = self.Footer and self.Footer:FindFirstChildOfClass("UIListLayout")
 	local motion, pan, resize
@@ -11429,7 +11429,7 @@ function Library:Window(opts)
 		Corner(pill, 18)
 		subpixel_capsule(pill, false, true)
 		const native = game:GetService("TweenService")
-		const slide = TweenInfo.new(0.38, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		const slide = TweenInfo.new(0.38, Enum.EasingStyle.Exponential, Enum.EasingDirection.InOut)
 		local motion, goal
 
 		function window:move_tab_pill(button, animate)
