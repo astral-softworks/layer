@@ -3090,6 +3090,7 @@ local function AttachSmoothFrameDrag(frame, handle, onStart, canStart, onStop, o
 	RegisterDraggableFrame(frame)
 
 	local dragging = false
+	local released = false
 	local enabled = true
 	local startInput
 	local startPosition
@@ -3116,6 +3117,7 @@ local function AttachSmoothFrameDrag(frame, handle, onStart, canStart, onStop, o
 
 		targetPosition = frame.Position
 		dragging = false
+		released = false
 		stopRender()
 		startInput = nil
 		startPosition = nil
@@ -3199,7 +3201,8 @@ local function AttachSmoothFrameDrag(frame, handle, onStart, canStart, onStop, o
 				if remainingX <= 0.1 and remainingY <= 0.1 then
 					nextPosition = targetPosition
 				end
-				if frame.Position ~= nextPosition then
+				const previous = frame.Position
+				if previous ~= nextPosition then
 					frame.Position = nextPosition
 					if onStep then
 						stepElapsed = stepElapsed + stepDt
@@ -3208,6 +3211,11 @@ local function AttachSmoothFrameDrag(frame, handle, onStart, canStart, onStop, o
 							onStep()
 						end
 					end
+				end
+				-- Offsets are integers, so the last pixels can stop moving before they reach the target.
+				if released and (frame.Position == targetPosition or frame.Position == previous) then
+					frame.Position = targetPosition
+					finishDrag()
 				end
 			end)
 		end
@@ -3235,7 +3243,11 @@ local function AttachSmoothFrameDrag(frame, handle, onStart, canStart, onStop, o
 	end))
 
 	Track(detector.DragEnd:Connect(function(_inputPosition)
-		finishDrag()
+		if renderConnection then
+			released = true
+		else
+			finishDrag()
+		end
 	end))
 
 	local controller = { Detector = detector }
@@ -4721,10 +4733,8 @@ local function MakeHint(owner, parent, text, order)
 
 	Corner(mark, 11)
 	local function paint_hint(hovered)
-		local duration = Library.Animations.Enabled == false and 0 or 0.14
-		local info = TweenInfo.new(duration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		TweenTheme(mark, "BackgroundColor3", hovered and "FieldHover" or "Group", info)
-		TweenTheme(mark, "TextColor3", hovered and "Accent" or "TextDim", info)
+		TweenTheme(mark, "BackgroundColor3", hovered and "FieldHover" or "Group", EASE_FAST)
+		TweenTheme(mark, "TextColor3", hovered and "Accent" or "TextDim", EASE_FAST)
 	end
 	Track(mark.MouseEnter:Connect(function()
 		paint_hint(true)
@@ -7447,9 +7457,7 @@ function Elements:Slider(opts)
 	end
 
 	local function paint_thumb(pressed)
-		local duration = Library.Animations.Enabled == false and 0 or 0.12
-		local info = TweenInfo.new(duration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		TweenTheme(knob, "BackgroundColor3", pressed and "AccentSoft" or "Accent", info)
+		TweenTheme(knob, "BackgroundColor3", pressed and "AccentSoft" or "Accent", EASE_FAST)
 	end
 
 	local function fromX(x)
@@ -10175,6 +10183,9 @@ function Window:SetVisible(state)
 	self.VisibilityRevealTicket = (self.VisibilityRevealTicket or 0) + 1
 	local ticket = self.VisibilityRevealTicket
 	self.Visible = state
+	if self.DragController then
+		self.DragController:Cancel()
+	end
 
 	local playerMenu = Library.PlayerMenuApi
 	local function playStartupSound()
