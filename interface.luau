@@ -4234,9 +4234,9 @@ local function subpixel_capsule(frame, handle, sidebar)
 				points[#points + 1] = 128 + math.cos(angle) * radius
 				points[#points + 1] = 232 - radius + math.sin(angle) * radius
 			end
-			handles[width] = get_editable_icon("layer-subpixel-handle-" .. width, {{ points }}, 128, false)
+			handles[width] = {{ points }}
 		end
-		content = handles[16] and handles[32]
+		content = get_editable_icon("layer-subpixel-handle-32", handles[32], 48, false)
 	end
 	if not content then
 		return
@@ -4256,7 +4256,7 @@ local function subpixel_capsule(frame, handle, sidebar)
 	end
 	frame.BackgroundTransparency = 1
 	local strip
-	local last_width
+	local cell = 48
 	const function paint(scales, offset)
 		const parent = frame.Parent
 		const scale = GetFrameRenderScale(parent, scales)
@@ -4279,11 +4279,17 @@ local function subpixel_capsule(frame, handle, sidebar)
 		) - Vector2.new(size.X * frame.AnchorPoint.X, size.Y * frame.AnchorPoint.Y)
 		if handle then
 			const width = size.X / size.Y < 3 / 26 and 16 or 32
-			if last_width ~= width then
-				last_width = width
-				images[1].ImageContent = handles[width]
+			const bounds = Vector2.new(size.X * 256 / width, size.Y * 256 / 208)
+			const resolution = math.clamp(math.round(bounds.Y * 1.5), 24, 128)
+			const texture = get_editable_icon("layer-subpixel-handle-" .. width, handles[width], resolution, false)
+			if texture then
+				cell = resolution
+				if content ~= texture then
+					content = texture
+					images[1].ImageContent = texture
+				end
 			end
-			place_subpixel(images[1], origin, position + size * 0.5, Vector2.new(size.X * 256 / width, size.Y * 256 / 208), scale, 128)
+			place_subpixel(images[1], origin, position + size * 0.5, bounds, scale, cell)
 			return
 		end
 		const diameter = math.min(size.X, size.Y)
