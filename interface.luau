@@ -8970,8 +8970,7 @@ function Window:Tab(name, icon)
 	local opts = type(name) == "table" and name or { Title = name, Icon = icon }
 	local title = opts.Title or opts.Text or "tab"
 
-	if not self.TabPageLayout then
-		const horizontal = self.TabStyle == "pill"
+	if not self.page_strip then
 		const strip = New("Frame", {
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
@@ -8979,35 +8978,17 @@ function Window:Tab(name, icon)
 		})
 		self.page_strip = strip
 		const scales = {}
-		Track(strip:GetPropertyChangedSignal("Position"):Connect(function()
+		function self.paint_page()
 			if not self.ActiveTab then
 				return
 			end
 			const offset = Library:_swipe_offset(strip)
-			const progress = horizontal and strip.Position.X.Scale or strip.Position.Y.Scale
-			const index = self.ActiveTab.Page.LayoutOrder - progress
-			for i = math.floor(index), math.ceil(index) do
-				const tab = self.Tabs[i]
-				if tab then
-					for _, paint in Library._page_paints[tab.Page] do
-						paint(scales, offset)
-					end
-				end
+			for _, paint in Library._page_paints[self.ActiveTab.Page] do
+				paint(scales, offset)
 			end
 			table.clear(scales)
-		end))
-		self.TabPageLayout = New("UIPageLayout", {
-			Animated = false,
-			FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			EasingStyle = Enum.EasingStyle.Cubic,
-			EasingDirection = Enum.EasingDirection.Out,
-			TweenTime = 0.42,
-			GamepadInputEnabled = false,
-			ScrollWheelInputEnabled = false,
-			TouchInputEnabled = false,
-			Parent = strip,
-		})
+		end
+		Track(strip:GetPropertyChangedSignal("Position"):Connect(self.paint_page))
 	end
 
 	local page = New("ScrollingFrame", {
@@ -9022,6 +9003,7 @@ function Window:Tab(name, icon)
 		ScrollBarImageTransparency = 0.3,
 		VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
 		LayoutOrder = #self.Tabs + 1,
+		Visible = false,
 		Active = false,
 		Interactable = false,
 		Parent = self.page_strip,
@@ -9319,9 +9301,9 @@ function Window:Tab(name, icon)
 
 	if not self.ActiveTab then
 		self.ActiveTab = tab
+		tab.Page.Visible = true
 		tab.Page.Active = true
 		tab.Page.Interactable = true
-		self.TabPageLayout:JumpTo(tab.Page)
 		tab:SetActive(true, false, TweenInfo.new(0))
 		task.defer(function()
 			if self.ActiveTab == tab and tab.Label and tab.Label.Parent then
@@ -9411,24 +9393,25 @@ function Window:SetTab(tab)
 	tab.Page.Active = true
 	tab.Page.Interactable = true
 
-	const pages = self.TabPageLayout
 	const strip = self.page_strip
 	if self.page_motion then
 		self.page_motion:Cancel()
 		self.page_motion = nil
 	end
-	const horizontal = pages.FillDirection == Enum.FillDirection.Horizontal
-	const progress = horizontal and strip.Position.X.Scale or strip.Position.Y.Scale
-	const start = progress + (tab.Page.LayoutOrder - previous.Page.LayoutOrder)
-	pages:JumpTo(tab.Page)
-	if self.Visible and AnimationInfo("Tab").Time > 0 and start ~= 0 then
-		strip.Position = horizontal and UDim2.fromScale(start, 0) or UDim2.fromScale(0, start)
-		const info = TweenInfo.new(pages.TweenTime, pages.EasingStyle, pages.EasingDirection)
-		self.page_motion = game:GetService("TweenService"):Create(strip, info, { Position = UDim2.fromScale(0, 0) })
+	if previous then
+		Fade(previous.Page, false, TweenInfo.new(0), nil, true, true)
+	end
+	if previous and self.Visible and AnimationInfo("Tab").Time > 0 then
+		const offset = tab.Page.LayoutOrder > previous.Page.LayoutOrder and 0.05 or -0.05
+		strip.Position = self.TabStyle == "side" and UDim2.fromScale(0, offset) or UDim2.fromScale(offset, 0)
+		Fade(tab.Page, true, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), nil, true, true)
+		self.page_motion = game:GetService("TweenService"):Create(strip, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 0) })
 		self.page_motion:Play()
 	else
+		tab.Page.Visible = true
 		strip.Position = UDim2.fromScale(0, 0)
 	end
+	self.paint_page()
 
 	return true
 end
@@ -10534,7 +10517,7 @@ function Window:build_pill_tabs(shell, footer_line, grip)
 	const tab_gap = 4
 	List(tabs, tab_gap, Enum.FillDirection.Horizontal)
 	const native = game:GetService("TweenService")
-	const slide = TweenInfo.new(0.42, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+	const slide = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	const follow = TweenInfo.new(0.56, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 	const actions = self.Footer and self.Footer:FindFirstChildOfClass("UIListLayout")
 	local motion, pan, resize
@@ -11440,7 +11423,7 @@ function Library:Window(opts)
 		Corner(pill, 18)
 		subpixel_capsule(pill, false, true)
 		const native = game:GetService("TweenService")
-		const slide = TweenInfo.new(0.42, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+		const slide = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 		local motion, goal
 
 		function window:move_tab_pill(button, animate)
