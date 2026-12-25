@@ -15006,7 +15006,15 @@ function Library:GetGameName()
 		name = tostring(info.Name)
 	else
 		local gamesOk, games = pcall(function()
-			return HttpService:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games?universeIds=" .. game.GameId))
+			local req = request or http_request or (http and http.request)
+			if not req then
+				return nil
+			end
+			local response = req({
+				Url = "https://games.roblox.com/v1/games?universeIds=" .. game.GameId,
+				Method = "GET",
+			})
+			return response and HttpService:JSONDecode(response.Body)
 		end)
 		local entry = gamesOk and type(games) == "table" and games.data and games.data[1]
 		name = entry and entry.name and tostring(entry.name) or ("place " .. tostring(game.PlaceId))
