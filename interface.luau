@@ -15005,7 +15005,11 @@ function Library:GetGameName()
 	if ok and type(info) == "table" and info.Name then
 		name = tostring(info.Name)
 	else
-		name = "place " .. tostring(game.PlaceId)
+		local gamesOk, games = pcall(function()
+			return HttpService:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games?universeIds=" .. game.GameId))
+		end)
+		local entry = gamesOk and type(games) == "table" and games.data and games.data[1]
+		name = entry and entry.name and tostring(entry.name) or ("place " .. tostring(game.PlaceId))
 	end
 	name = name:gsub("[\128-\255]", "")
 	name = name:gsub("%s+", " ")
