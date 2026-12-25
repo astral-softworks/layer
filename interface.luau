@@ -22646,6 +22646,33 @@ function Library:InstallBuiltInThemePresets(manager)
 				TextBright = Color3.fromRGB(47, 32, 31),
 			},
 		},
+		synthwave = {
+			Bg = Color3.fromRGB(22, 14, 40),
+			Accent = Color3.fromRGB(255, 112, 200),
+			Highlight = Color3.fromRGB(102, 232, 255),
+			Colors = {
+				Section = Color3.fromRGB(35, 23, 60),
+				Group = Color3.fromRGB(47, 32, 77),
+				Field = Color3.fromRGB(59, 41, 92),
+				Text = Color3.fromRGB(238, 226, 250),
+				TextDim = Color3.fromRGB(192, 175, 216),
+				TextBright = Color3.fromRGB(253, 246, 255),
+			},
+		},
+		sakura = {
+			Bg = Color3.fromRGB(252, 239, 242),
+			Accent = Color3.fromRGB(161, 43, 91),
+			Highlight = Color3.fromRGB(52, 101, 70),
+			Light = true,
+			Colors = {
+				Section = Color3.fromRGB(246, 227, 232),
+				Group = Color3.fromRGB(239, 215, 222),
+				Field = Color3.fromRGB(232, 203, 212),
+				Text = Color3.fromRGB(74, 42, 54),
+				TextDim = Color3.fromRGB(112, 72, 86),
+				TextBright = Color3.fromRGB(52, 26, 37),
+			},
+		},
 	}
 
 	manager.Order = manager.Order or {}
@@ -22691,6 +22718,8 @@ function Library:InstallBuiltInThemePresets(manager)
 			"eucalyptus",
 			"bluehour",
 			"linen",
+			"synthwave",
+			"sakura",
 		}
 	do
 		if not existing[name] then
