@@ -6106,9 +6106,7 @@ function Elements:Toggle(opts)
 			ScrollingDirection = Enum.ScrollingDirection.Y,
 			ScrollingEnabled = false,
 			ScrollBarThickness = 0,
-			ScrollBarImageColor3 = Theme.TextDim,
 			Parent = body,
-			ThemeTag = { ScrollBarImageColor3 = "TextDim" },
 		})
 		const inset = 4
 		const settings = New("Frame", {
@@ -6127,7 +6125,7 @@ function Elements:Toggle(opts)
 
 		const hint_height = 22
 		const top_fade = New("Frame", {
-			Size = UDim2.new(1, -6, 0, 9),
+			Size = UDim2.new(1, 0, 0, 9),
 			Visible = false,
 			Interactable = false,
 			BackgroundColor3 = Theme.PopupBg,
@@ -6142,7 +6140,7 @@ function Elements:Toggle(opts)
 			Parent = top_fade,
 		})
 		const hint = New("Frame", {
-			Size = UDim2.new(1, -6, 0, hint_height),
+			Size = UDim2.new(1, 0, 0, hint_height),
 			Position = UDim2.fromScale(0, 1),
 			AnchorPoint = Vector2.new(0, 1),
 			Visible = false,
@@ -6167,7 +6165,7 @@ function Elements:Toggle(opts)
 			const bar = New("Frame", {
 				Size = UDim2.fromOffset(8, 2),
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 3 + side * 2.7, 1, -7),
+				Position = UDim2.new(0.5, side * 2.7, 1, -7),
 				Rotation = -side * 36,
 				BackgroundColor3 = Theme.TextDim,
 				BorderSizePixel = 0,
@@ -6264,13 +6262,10 @@ function Elements:Toggle(opts)
 			const limit = math.max(24, math.min(240, math.floor(window.Main.AbsoluteSize.Y / scale) - 96))
 			const overflowing = height > limit
 			const viewport_height = math.min(height, limit)
-			const fade_space = overflowing and hint_height or 0
-			scroll.CanvasSize = UDim2.fromOffset(0, height + fade_space)
-			scroll.Size = UDim2.new(1, 0, 0, viewport_height + fade_space)
+			scroll.CanvasSize = UDim2.fromOffset(0, height)
+			scroll.Size = UDim2.new(1, 0, 0, viewport_height)
 			body.Size = scroll.Size
 			scroll.ScrollingEnabled = overflowing
-			scroll.ScrollBarThickness = overflowing and 3 or 0
-			settings.Size = UDim2.new(1, -inset * 2 - (overflowing and 7 or 0), 0, 0)
 			if not overflowing then
 				scroll.CanvasPosition = Vector2.zero
 				stop_scroll()
