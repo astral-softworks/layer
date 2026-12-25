@@ -14994,8 +14994,13 @@ function Library:GetGameName()
 		return tostring(self.GameName)
 	end
 	local ok, info = pcall(function()
-		return MarketplaceService:GetProductInfo(game.PlaceId)
+		return MarketplaceService:GetProductInfoAsync(game.PlaceId, Enum.InfoType.Asset)
 	end)
+	if not ok or type(info) ~= "table" or not info.Name then
+		ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(game.PlaceId)
+		end)
+	end
 	local name
 	if ok and type(info) == "table" and info.Name then
 		name = tostring(info.Name)
