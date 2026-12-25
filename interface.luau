@@ -11140,7 +11140,7 @@ function Library:Window(opts)
 	SetVisual(main, "BackgroundTransparency", 1)
 	Corner(surface, 24)
 	local window_alpha = Theme.WindowAlpha
-	if opts.UIBlur ~= false and RunService:IsStudio() then
+	if opts.UIBlur ~= false then
 		const ok, blur = pcall(Instance.new, "UIBlur")
 		if ok then
 			window_alpha = math.max(window_alpha, 0.38)
