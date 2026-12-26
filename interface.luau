@@ -4209,25 +4209,28 @@ function Elements:Paragraph(opts)
 	return api
 end
 
-local function place_subpixel(image, origin, center, size, scale, cell, inset)
+local function place_subpixel(image, origin, center, size, cell, inset)
 	inset = inset or 0
 	const left = center - size * 0.5
 	const x = math.ceil(left.X)
 	const y = math.ceil(left.Y)
 	const width = math.max(math.floor(left.X + size.X) - x, 1)
 	const height = math.max(math.floor(left.Y + size.Y) - y, 1)
-	const pos = UDim2.fromOffset((x - origin.X) / scale, (y - origin.Y) / scale)
-	const bounds = UDim2.fromOffset(width / scale, height / scale)
+	-- UDim2 offsets drop fractions, so scale keeps the image on whole pixels.
+	const parent = image.Parent.AbsoluteSize
+	if parent.X <= 0 or parent.Y <= 0 then
+		return
+	end
+	const pos = UDim2.fromScale((x - origin.X) / parent.X, (y - origin.Y) / parent.Y)
+	const bounds = UDim2.fromScale(width / parent.X, height / parent.Y)
 	if image.Position ~= pos then
 		image.Position = pos
 	end
 	if image.Size ~= bounds then
 		image.Size = bounds
 	end
-	const position = image.AbsolutePosition
-	const rendered = image.AbsoluteSize
-	image.ImageRectOffset = Vector2.new(inset + (position.X - left.X) * cell / size.X, inset + (position.Y - left.Y) * cell / size.Y)
-	image.ImageRectSize = Vector2.new(rendered.X * cell / size.X, rendered.Y * cell / size.Y)
+	image.ImageRectOffset = Vector2.new(inset + (x - left.X) * cell / size.X, inset + (y - left.Y) * cell / size.Y)
+	image.ImageRectSize = Vector2.new(width * cell / size.X, height * cell / size.Y)
 end
 
 local round_contents = {}
@@ -4342,7 +4345,7 @@ local function subpixel_capsule(frame, handle, sidebar)
 					images[1].ImageContent = texture
 				end
 			end
-			place_subpixel(images[1], origin, position + size * 0.5, bounds, scale, cell)
+			place_subpixel(images[1], origin, position + size * 0.5, bounds, cell)
 			return
 		end
 		const diameter = math.min(size.X, size.Y)
@@ -4350,17 +4353,17 @@ local function subpixel_capsule(frame, handle, sidebar)
 		const cap = Vector2.new(diameter, diameter) * (64 / 56)
 		const first = position + Vector2.new(radius, radius)
 		const last = sidebar and Vector2.new(position.X + size.X - radius, first.Y) or position + size - Vector2.new(radius, radius)
-		place_subpixel(images[1], origin, first, cap, scale, 64)
+		place_subpixel(images[1], origin, first, cap, 64)
 		images[2].Visible = first ~= last
-		place_subpixel(images[2], origin, last, cap, scale, 64)
+		place_subpixel(images[2], origin, last, cap, 64)
 		if sidebar then
 			const left = math.floor(first.X)
 			const right = math.ceil(last.X)
 			const strip = images[3]
 			strip.Visible = right > left
 			if strip.Visible then
-				strip.Position = UDim2.new(0, (left - origin.X) / scale, 0, images[1].Position.Y.Offset)
-				strip.Size = UDim2.new(0, (right - left) / scale, 0, images[1].Size.Y.Offset)
+				strip.Position = UDim2.fromScale((left - origin.X) / bounds.X, images[1].Position.Y.Scale)
+				strip.Size = UDim2.fromScale((right - left) / bounds.X, images[1].Size.Y.Scale)
 				strip.ImageRectOffset = Vector2.new(31, images[1].ImageRectOffset.Y)
 				strip.ImageRectSize = Vector2.new(2, images[1].ImageRectSize.Y)
 			end
@@ -4372,7 +4375,7 @@ local function subpixel_capsule(frame, handle, sidebar)
 		)
 		images[3].Visible = middle.X > 0 and middle.Y > 0
 		if images[3].Visible then
-			place_subpixel(images[3], origin, position + size * 0.5, middle, scale, 32, 16)
+			place_subpixel(images[3], origin, position + size * 0.5, middle, 32, 16)
 		end
 	end
 	if handle then
@@ -4462,7 +4465,7 @@ local function ButtonRipple(face, radiusOffset)
 			})
 			image.ImageContent = content
 			local strip
-			const function paint(scales, offset)
+			const function paint(_, offset)
 				const bounds = layer.AbsoluteSize
 				const origin = layer.AbsolutePosition
 				const size = Vector2.new(bounds.X * wave.Size.X.Scale, bounds.Y * wave.Size.Y.Scale)
@@ -4471,7 +4474,7 @@ local function ButtonRipple(face, radiusOffset)
 					return
 				end
 				const center = origin + (offset or Library:_swipe_offset(strip)) + Vector2.new(bounds.X * wave.Position.X.Scale, bounds.Y * wave.Position.Y.Scale)
-				place_subpixel(image, origin, center, size * (64 / 56), GetFrameRenderScale(layer, scales), 128)
+				place_subpixel(image, origin, center, size * (64 / 56), 128)
 			end
 			strip = Library:_page_offset(layer, paint)
 			const changed = wave:GetPropertyChangedSignal("Size"):Connect(paint)
@@ -5295,6 +5298,7 @@ local function AttachKeybindModeMenu(owner, anchor, getMode, setMode)
 end
 
 local thumb_size = 18
+local thumb_cell = 72
 local thumb_disc_content
 
 -- The off thumb stays white on light themes and muted on dark ones.
@@ -5365,16 +5369,17 @@ function Elements:Toggle(opts)
 		const points = {}
 		for index = 0, 63 do
 			const angle = index * math.pi / 32
-			points[#points + 1] = 128 + math.cos(angle) * 115.2
-			points[#points + 1] = 128 + math.sin(angle) * 115.2
+			points[#points + 1] = 128 + math.cos(angle) * 128 * thumb_size / thumb_cell
+			points[#points + 1] = 128 + math.sin(angle) * 128 * thumb_size / thumb_cell
 		end
-		thumb_disc_content = get_editable_icon("layer-toggle-disc-subpixel", {{ points }}, 40, false)
+		thumb_disc_content = get_editable_icon("layer-toggle-disc-subpixel", {{ points }}, thumb_cell * 2, false)
 	end
 	const disc = thumb_disc_content
 	local thumb
 	if disc then
 		fill.BackgroundTransparency = 1
 		thumb = New("ImageLabel", {
+			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			ImageColor3 = Theme[thumb_color_key(state)],
 			ResampleMode = Enum.ResamplerMode.Default,
@@ -5384,32 +5389,15 @@ function Elements:Toggle(opts)
 		thumb.ImageContent = disc
 	end
 	if disc then
-		local strip
-		const function paint_thumb(scales, offset)
-			const scale = GetFrameRenderScale(box, scales)
-			const origin = box.AbsolutePosition
-			const size = box.AbsoluteSize
-			if size.Y <= 0 then
-				return
-			end
-			-- Roblox draws the switch on whole pixels, so the circle is centered on those edges.
-			const swipe = offset or Library:_swipe_offset(strip)
-			local start, bounds = origin + swipe, size
-			if swipe.X == 0 and swipe.Y == 0 then
-				start = Vector2.new(math.round(origin.X), math.round(origin.Y))
-				bounds = Vector2.new(math.round(origin.X + size.X), math.round(origin.Y + size.Y)) - start
-			end
-			const radius = bounds.Y * 0.5
-			const progress = (fill.Position.X.Scale - thumbInsetScale) / (1 - 2 * thumbInsetScale)
-			const center = start + Vector2.new(radius + (bounds.X - bounds.Y) * progress, radius)
-			const diameter = bounds.Y * fill.Size.Y.Scale * (thumb_size + 2) / thumb_size
-			place_subpixel(thumb, origin, center, Vector2.new(diameter, diameter), scale, 40)
+		-- The image covers the whole switch, so both always land on the same pixels.
+		const function paint_thumb()
+			const zoom = 2 * thumbScale / fill.Size.Y.Scale
+			const center = Vector2.new(fill.Position.X.Scale * switch_width, switch_height * 0.5)
+			thumb.ImageRectOffset = Vector2.new(thumb_cell, thumb_cell) - center * zoom
+			thumb.ImageRectSize = Vector2.new(switch_width, switch_height) * zoom
 		end
-		strip = Library:_page_offset(box, paint_thumb)
 		Track(fill:GetPropertyChangedSignal("Position"):Connect(paint_thumb))
 		Track(fill:GetPropertyChangedSignal("Size"):Connect(paint_thumb))
-		Track(watch_subpixel_origin(box, strip, paint_thumb))
-		Track(box:GetPropertyChangedSignal("AbsoluteSize"):Connect(paint_thumb))
 		paint_thumb()
 	end
 
@@ -11734,13 +11722,12 @@ function Library:Window(opts)
 				})
 				image.ImageContent = content
 				const function paint()
-					const scale = GetFrameRenderScale(mark)
 					const origin = mark.AbsolutePosition
 					const size = mark.AbsoluteSize * progress.Value
 					if size.X <= 0 or size.Y <= 0 then
 						return
 					end
-					place_subpixel(image, origin, origin + mark.AbsoluteSize * 0.5, size, scale, 32)
+					place_subpixel(image, origin, origin + mark.AbsoluteSize * 0.5, size, 32)
 				end
 				Track(progress.Changed:Connect(paint))
 				Track(mark:GetPropertyChangedSignal("AbsoluteSize"):Connect(paint))
@@ -16518,7 +16505,7 @@ function Library:CreateWatermark(opts)
 				bounds.X * logo.Position.X.Scale + logo.Position.X.Offset * scale + (0.5 - logo.AnchorPoint.X) * size.X,
 				bounds.Y * logo.Position.Y.Scale + logo.Position.Y.Offset * scale + (0.5 - logo.AnchorPoint.Y) * size.Y
 			)
-			place_subpixel(image, origin, center, size * (8 / 7), scale, raster_size)
+			place_subpixel(image, origin, center, size * (8 / 7), raster_size)
 		end
 		Track(logo:GetPropertyChangedSignal("Position"):Connect(paint_logo))
 		Track(logoLayer:GetPropertyChangedSignal("AbsolutePosition"):Connect(paint_logo))
