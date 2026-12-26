@@ -1847,23 +1847,40 @@ AttachScrollHint = function(scroller, opts)
 		Parent = overlay,
 		ThemeTag = { BackgroundColor3 = false },
 	})
-	New(
-		"UIGradient",
-		{
-			Rotation = 90,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.35, 0.91),
-				NumberSequenceKeypoint.new(0.7, 0.53),
-				NumberSequenceKeypoint.new(1, 0),
-			}),
-			Parent = shade,
+	const shade_gradient = New("UIGradient", {
+		Rotation = 90,
+		Parent = shade,
+	})
+	local shade_end
+	const function set_shade_end(value)
+		if shade_end == value then
+			return
+		end
+		shade_end = value
+		const points = {
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.35 * value, 0.91),
+			NumberSequenceKeypoint.new(0.7 * value, 0.53),
+			NumberSequenceKeypoint.new(value, 0),
 		}
-	)
+		if value < 1 then
+			points[#points + 1] = NumberSequenceKeypoint.new(1, 0)
+		end
+		shade_gradient.Transparency = NumberSequence.new(points)
+	end
+	set_shade_end(1)
 
 	local function repaintFade()
 		if inline then
 			shade.BackgroundColor3 = Theme.FieldHover
+			return
+		end
+		const panel = hintParent()
+		if panel and panel:FindFirstChild("Atmosphere") then
+			-- The glow gets stronger towards the bottom of the panel, so the fade does too.
+			const bottom = overlay.AbsolutePosition.Y + overlay.AbsoluteSize.Y - panel.AbsolutePosition.Y
+			const progress = math.clamp((bottom / math.max(1, panel.AbsoluteSize.Y) - 0.44) / 0.56, 0, 1)
+			shade.BackgroundColor3 = Theme.Window:Lerp(Library:_atmosphere_edge(), progress * progress)
 			return
 		end
 		local surface = scroller
@@ -2028,12 +2045,22 @@ AttachScrollHint = function(scroller, opts)
 			overlay.AnchorPoint = Vector2.new(0, 1)
 		end
 
+		-- On glowing panels the fade ends where the list does, so the last row is never cut off hard.
+		if flushBottom and not opts.PanelEdge and parent:FindFirstChild("Atmosphere") then
+			overlay.Size = UDim2.new(1, -2, 0, 44)
+			const scale = math.max(overlay.AbsoluteSize.Y / 44, 0.01)
+			const gap = (parent.AbsolutePosition.Y + parent.AbsoluteSize.Y - scroller.AbsolutePosition.Y - scroller.AbsoluteSize.Y) / scale
+			set_shade_end(1 - math.clamp(gap / 44, 0, 0.5))
+		else
+			set_shade_end(1)
+		end
+
 		local radius = 0
 		if fullWidth then
 			local corner = parent:FindFirstChildOfClass("UICorner")
 			if corner then
 				radius = math.max(0, corner.CornerRadius.Offset - 1)
-				local scale = overlay.AbsoluteSize.Y / hintHeight
+				local scale = overlay.AbsoluteSize.Y / math.max(1, overlay.Size.Y.Offset)
 				if scale > 0 and corner.CornerRadius.Scale ~= 0 then
 					radius = radius
 						+ corner.CornerRadius.Scale * math.min(parent.AbsoluteSize.X, parent.AbsoluteSize.Y) / scale
@@ -2049,6 +2076,9 @@ AttachScrollHint = function(scroller, opts)
 		end
 		arrow.Rotation = direction == "right" and -90 or 0
 		alignPixels()
+		if not inline and not opts.PanelEdge then
+			repaintFade()
+		end
 	end
 	if opts.PixelChevron then
 		connections[#connections + 1] = arrow:GetPropertyChangedSignal("AbsolutePosition"):Connect(alignPixels)
