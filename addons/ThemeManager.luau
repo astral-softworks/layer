@@ -165,7 +165,7 @@ return function(Library)
 			end
 		end
 
-		if self.Library.RefinePresetSurfaces then
+		if self.Library.RefinePresetSurfaces and not preset.Exact then
 			self.Library:RefinePresetSurfaces(preset.Light == true)
 		end
 
