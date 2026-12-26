@@ -22373,8 +22373,8 @@ function Library:InstallBuiltInThemePresets(manager)
 	local extraThemes = {
 		voltage = {
 			Bg = Color3.fromRGB(17, 16, 33),
-			Accent = Color3.fromRGB(198, 248, 117),
-			Highlight = Color3.fromRGB(200, 173, 255),
+			Accent = Color3.fromRGB(200, 173, 255),
+			Highlight = Color3.fromRGB(198, 248, 117),
 			Colors = {
 				Section = Color3.fromRGB(28, 26, 50),
 				Group = Color3.fromRGB(38, 35, 63),
@@ -22386,8 +22386,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		papaya = {
 			Bg = Color3.fromRGB(36, 21, 28),
-			Accent = Color3.fromRGB(255, 170, 121),
-			Highlight = Color3.fromRGB(255, 146, 191),
+			Accent = Color3.fromRGB(255, 146, 191),
+			Highlight = Color3.fromRGB(255, 170, 121),
 			Colors = {
 				Section = Color3.fromRGB(49, 30, 38),
 				Group = Color3.fromRGB(64, 39, 52),
@@ -22399,8 +22399,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		tidal = {
 			Bg = Color3.fromRGB(9, 31, 44),
-			Accent = Color3.fromRGB(113, 231, 235),
-			Highlight = Color3.fromRGB(255, 193, 132),
+			Accent = Color3.fromRGB(255, 193, 132),
+			Highlight = Color3.fromRGB(113, 231, 235),
 			Colors = {
 				Section = Color3.fromRGB(17, 46, 61),
 				Group = Color3.fromRGB(25, 59, 76),
@@ -22412,8 +22412,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		wisteria = {
 			Bg = Color3.fromRGB(245, 242, 255),
-			Accent = Color3.fromRGB(87, 49, 152),
-			Highlight = Color3.fromRGB(0, 100, 91),
+			Accent = Color3.fromRGB(0, 100, 91),
+			Highlight = Color3.fromRGB(87, 49, 152),
 			Light = true,
 			Colors = {
 				Section = Color3.fromRGB(235, 230, 250),
@@ -22427,7 +22427,7 @@ function Library:InstallBuiltInThemePresets(manager)
 		neural = {
 			Bg = Color3.fromRGB(252, 252, 252),
 			Accent = Color3.fromRGB(36, 112, 232),
-			Highlight = Color3.fromRGB(33, 34, 38),
+			Highlight = Color3.fromRGB(36, 112, 232),
 			Light = true,
 			Exact = true,
 			Colors = {
@@ -22452,7 +22452,7 @@ function Library:InstallBuiltInThemePresets(manager)
 		["neural dark"] = {
 			Bg = Color3.fromRGB(18, 19, 22),
 			Accent = Color3.fromRGB(138, 180, 248),
-			Highlight = Color3.fromRGB(231, 233, 236),
+			Highlight = Color3.fromRGB(138, 180, 248),
 			Exact = true,
 			Colors = {
 				TopBar = Color3.fromRGB(19, 20, 23),
@@ -22475,8 +22475,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		expressive = {
 			Bg = Color3.fromRGB(21, 19, 28),
-			Accent = Color3.fromRGB(206, 187, 255),
-			Highlight = Color3.fromRGB(235, 217, 248),
+			Accent = Color3.fromRGB(235, 217, 248),
+			Highlight = Color3.fromRGB(206, 187, 255),
 			Colors = {
 				TopBar = Color3.fromRGB(26, 23, 35),
 				WindowBorder = Color3.fromRGB(57, 50, 72),
@@ -22498,8 +22498,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		harbor = {
 			Bg = Color3.fromRGB(17, 26, 34),
-			Accent = Color3.fromRGB(104, 199, 250),
-			Highlight = Color3.fromRGB(177, 225, 249),
+			Accent = Color3.fromRGB(177, 225, 249),
+			Highlight = Color3.fromRGB(104, 199, 250),
 			Colors = {
 				TopBar = Color3.fromRGB(19, 31, 41),
 				WindowBorder = Color3.fromRGB(43, 61, 75),
@@ -22521,8 +22521,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		studio = {
 			Bg = Color3.fromRGB(13, 14, 15),
-			Accent = Color3.fromRGB(231, 233, 235),
-			Highlight = Color3.fromRGB(247, 248, 249),
+			Accent = Color3.fromRGB(247, 248, 249),
+			Highlight = Color3.fromRGB(231, 233, 235),
 			Colors = {
 				TopBar = Color3.fromRGB(15, 16, 17),
 				WindowBorder = Color3.fromRGB(35, 37, 39),
@@ -22545,8 +22545,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		oled = { Bg = Color3.fromRGB(0, 0, 0), Accent = Color3.fromRGB(255, 255, 255) },
 		sirmeme = {
 			Bg = Color3.fromRGB(0, 0, 0),
-			Accent = Color3.fromRGB(64, 255, 0),
-			Highlight = Color3.fromRGB(230, 48, 210),
+			Accent = Color3.fromRGB(230, 48, 210),
+			Highlight = Color3.fromRGB(64, 255, 0),
 			Colors = {
 				TopBar = Color3.fromRGB(7, 7, 7),
 				Field = Color3.fromRGB(15, 15, 17),
@@ -22557,8 +22557,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		cobalt = {
 			Bg = Color3.fromRGB(10, 17, 34),
-			Accent = Color3.fromRGB(92, 151, 255),
-			Highlight = Color3.fromRGB(231, 155, 105),
+			Accent = Color3.fromRGB(231, 155, 105),
+			Highlight = Color3.fromRGB(92, 151, 255),
 			Colors = {
 				Text = Color3.fromRGB(190, 204, 226),
 				TextDim = Color3.fromRGB(126, 148, 179),
@@ -22567,8 +22567,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		matcha = {
 			Bg = Color3.fromRGB(25, 27, 23),
-			Accent = Color3.fromRGB(172, 197, 128),
-			Highlight = Color3.fromRGB(198, 166, 218),
+			Accent = Color3.fromRGB(198, 166, 218),
+			Highlight = Color3.fromRGB(172, 197, 128),
 			Colors = {
 				Text = Color3.fromRGB(202, 207, 190),
 				TextDim = Color3.fromRGB(139, 149, 125),
@@ -22577,8 +22577,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		cherry = {
 			Bg = Color3.fromRGB(24, 12, 19),
-			Accent = Color3.fromRGB(244, 93, 122),
-			Highlight = Color3.fromRGB(255, 185, 105),
+			Accent = Color3.fromRGB(255, 185, 105),
+			Highlight = Color3.fromRGB(244, 93, 122),
 			Colors = {
 				Text = Color3.fromRGB(208, 190, 198),
 				TextDim = Color3.fromRGB(153, 126, 139),
@@ -22587,8 +22587,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		porcelain = {
 			Bg = Color3.fromRGB(244, 237, 225),
-			Accent = Color3.fromRGB(34, 107, 104),
-			Highlight = Color3.fromRGB(167, 73, 48),
+			Accent = Color3.fromRGB(167, 73, 48),
+			Highlight = Color3.fromRGB(34, 107, 104),
 			Light = true,
 			Colors = {
 				Text = Color3.fromRGB(74, 67, 59),
@@ -22608,8 +22608,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		sandstone = { Bg = Color3.fromRGB(29, 27, 23), Accent = Color3.fromRGB(203, 166, 104) },
 		marigold = {
 			Bg = Color3.fromRGB(34, 24, 15),
-			Accent = Color3.fromRGB(249, 191, 78),
-			Highlight = Color3.fromRGB(114, 179, 207),
+			Accent = Color3.fromRGB(114, 179, 207),
+			Highlight = Color3.fromRGB(249, 191, 78),
 			Colors = {
 				Text = Color3.fromRGB(220, 204, 180),
 				TextDim = Color3.fromRGB(167, 145, 119),
@@ -22618,8 +22618,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		glacier = {
 			Bg = Color3.fromRGB(228, 239, 247),
-			Accent = Color3.fromRGB(26, 98, 154),
-			Highlight = Color3.fromRGB(124, 65, 141),
+			Accent = Color3.fromRGB(124, 65, 141),
+			Highlight = Color3.fromRGB(26, 98, 154),
 			Light = true,
 			Colors = {
 				Text = Color3.fromRGB(49, 66, 84),
@@ -22629,8 +22629,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		orchid = {
 			Bg = Color3.fromRGB(28, 19, 36),
-			Accent = Color3.fromRGB(231, 146, 208),
-			Highlight = Color3.fromRGB(119, 211, 193),
+			Accent = Color3.fromRGB(119, 211, 193),
+			Highlight = Color3.fromRGB(231, 146, 208),
 			Colors = {
 				Text = Color3.fromRGB(217, 197, 223),
 				TextDim = Color3.fromRGB(166, 142, 176),
@@ -22639,8 +22639,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		oxblood = {
 			Bg = Color3.fromRGB(37, 19, 21),
-			Accent = Color3.fromRGB(246, 137, 123),
-			Highlight = Color3.fromRGB(121, 216, 205),
+			Accent = Color3.fromRGB(121, 216, 205),
+			Highlight = Color3.fromRGB(246, 137, 123),
 			Colors = {
 				Text = Color3.fromRGB(225, 198, 196),
 				TextDim = Color3.fromRGB(174, 140, 141),
@@ -22649,8 +22649,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		absinthe = {
 			Bg = Color3.fromRGB(25, 29, 12),
-			Accent = Color3.fromRGB(206, 231, 89),
-			Highlight = Color3.fromRGB(244, 159, 185),
+			Accent = Color3.fromRGB(244, 159, 185),
+			Highlight = Color3.fromRGB(206, 231, 89),
 			Colors = {
 				Text = Color3.fromRGB(216, 222, 187),
 				TextDim = Color3.fromRGB(151, 163, 113),
@@ -22659,8 +22659,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		lilac = {
 			Bg = Color3.fromRGB(240, 233, 249),
-			Accent = Color3.fromRGB(97, 62, 156),
-			Highlight = Color3.fromRGB(25, 104, 88),
+			Accent = Color3.fromRGB(25, 104, 88),
+			Highlight = Color3.fromRGB(97, 62, 156),
 			Light = true,
 			Colors = {
 				Text = Color3.fromRGB(65, 55, 81),
@@ -22670,8 +22670,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		lagoon = {
 			Bg = Color3.fromRGB(15, 30, 35),
-			Accent = Color3.fromRGB(113, 227, 213),
-			Highlight = Color3.fromRGB(154, 197, 255),
+			Accent = Color3.fromRGB(154, 197, 255),
+			Highlight = Color3.fromRGB(113, 227, 213),
 			Colors = {
 				Section = Color3.fromRGB(21, 41, 46),
 				Group = Color3.fromRGB(25, 50, 55),
@@ -22683,8 +22683,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		mulberry = {
 			Bg = Color3.fromRGB(36, 22, 35),
-			Accent = Color3.fromRGB(244, 171, 210),
-			Highlight = Color3.fromRGB(212, 187, 255),
+			Accent = Color3.fromRGB(212, 187, 255),
+			Highlight = Color3.fromRGB(244, 171, 210),
 			Colors = {
 				Section = Color3.fromRGB(46, 28, 44),
 				Group = Color3.fromRGB(56, 35, 54),
@@ -22696,8 +22696,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		oat = {
 			Bg = Color3.fromRGB(247, 241, 228),
-			Accent = Color3.fromRGB(128, 77, 29),
-			Highlight = Color3.fromRGB(75, 96, 50),
+			Accent = Color3.fromRGB(75, 96, 50),
+			Highlight = Color3.fromRGB(128, 77, 29),
 			Light = true,
 			Colors = {
 				Section = Color3.fromRGB(240, 231, 215),
@@ -22710,8 +22710,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		eucalyptus = {
 			Bg = Color3.fromRGB(16, 33, 26),
-			Accent = Color3.fromRGB(132, 230, 167),
-			Highlight = Color3.fromRGB(255, 176, 154),
+			Accent = Color3.fromRGB(255, 176, 154),
+			Highlight = Color3.fromRGB(132, 230, 167),
 			Colors = {
 				Section = Color3.fromRGB(22, 44, 35),
 				Group = Color3.fromRGB(28, 53, 43),
@@ -22723,8 +22723,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		bluehour = {
 			Bg = Color3.fromRGB(24, 25, 48),
-			Accent = Color3.fromRGB(169, 181, 255),
-			Highlight = Color3.fromRGB(255, 210, 144),
+			Accent = Color3.fromRGB(255, 210, 144),
+			Highlight = Color3.fromRGB(169, 181, 255),
 			Colors = {
 				Section = Color3.fromRGB(33, 35, 62),
 				Group = Color3.fromRGB(41, 44, 75),
@@ -22736,8 +22736,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		linen = {
 			Bg = Color3.fromRGB(249, 243, 235),
-			Accent = Color3.fromRGB(143, 57, 51),
-			Highlight = Color3.fromRGB(36, 91, 108),
+			Accent = Color3.fromRGB(36, 91, 108),
+			Highlight = Color3.fromRGB(143, 57, 51),
 			Light = true,
 			Colors = {
 				Section = Color3.fromRGB(243, 233, 222),
@@ -22750,8 +22750,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		synthwave = {
 			Bg = Color3.fromRGB(22, 14, 40),
-			Accent = Color3.fromRGB(255, 112, 200),
-			Highlight = Color3.fromRGB(102, 232, 255),
+			Accent = Color3.fromRGB(102, 232, 255),
+			Highlight = Color3.fromRGB(255, 112, 200),
 			Colors = {
 				Section = Color3.fromRGB(35, 23, 60),
 				Group = Color3.fromRGB(47, 32, 77),
@@ -22763,8 +22763,8 @@ function Library:InstallBuiltInThemePresets(manager)
 		},
 		sakura = {
 			Bg = Color3.fromRGB(252, 239, 242),
-			Accent = Color3.fromRGB(161, 43, 91),
-			Highlight = Color3.fromRGB(52, 101, 70),
+			Accent = Color3.fromRGB(52, 101, 70),
+			Highlight = Color3.fromRGB(161, 43, 91),
 			Light = true,
 			Colors = {
 				Section = Color3.fromRGB(246, 227, 232),
