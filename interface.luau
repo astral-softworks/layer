@@ -5269,7 +5269,7 @@ local function thumb_color_key(state)
 end
 
 local toggle_row_height = 32
-local row_inset = 8
+local row_inset = 4
 
 local function fill_row(row, right)
 	row.BackgroundTransparency = 0
@@ -5293,7 +5293,7 @@ function Elements:Toggle(opts)
 		BorderSizePixel = 0,
 		Parent = self.Container,
 	})
-	fill_row(row, 3)
+	fill_row(row, 2)
 
 	local hit = New("TextButton", {
 		Position = UDim2.fromOffset(-row_inset, 0),
@@ -5359,11 +5359,17 @@ function Elements:Toggle(opts)
 			if size.Y <= 0 then
 				return
 			end
-			const center = origin + (offset or Library:_swipe_offset(strip)) + Vector2.new(
-				size.X * fill.Position.X.Scale + fill.Position.X.Offset * scale,
-				size.Y * 0.5
-			)
-			const diameter = size.Y * thumbScale * (thumb_size + 2) / thumb_size
+			-- Roblox draws the switch on whole pixels, so the circle is centered on those edges.
+			const swipe = offset or Library:_swipe_offset(strip)
+			local start, bounds = origin + swipe, size
+			if swipe.X == 0 and swipe.Y == 0 then
+				start = Vector2.new(math.round(origin.X), math.round(origin.Y))
+				bounds = Vector2.new(math.round(origin.X + size.X), math.round(origin.Y + size.Y)) - start
+			end
+			const radius = bounds.Y * 0.5
+			const progress = (fill.Position.X.Scale - thumbInsetScale) / (1 - 2 * thumbInsetScale)
+			const center = start + Vector2.new(radius + (bounds.X - bounds.Y) * progress, radius)
+			const diameter = bounds.Y * thumbScale * (thumb_size + 2) / thumb_size
 			place_subpixel(thumb, origin, center, Vector2.new(diameter, diameter), scale, 40)
 		end
 		strip = Library:_page_offset(box, paint_thumb)
@@ -5412,7 +5418,7 @@ function Elements:Toggle(opts)
 				+ 2
 				+ hintSpace
 				+ (controls > 0 and controls + 10 or 0)
-				+ row_inset + 3
+				+ row_inset + 2
 				+ padding.PaddingLeft.Offset
 				+ padding.PaddingRight.Offset
 			minimum = math.ceil(minimum)
@@ -7794,10 +7800,10 @@ function Elements:ColorPicker(opts)
 	if tonal then
 		Corner(row, 10)
 	else
-		fill_row(row, row_inset)
+		fill_row(row, 8)
 	end
 	local name = Label(row, opts.Text or "color", (LabelColor(opts, Theme.Text)))
-	name.Position = UDim2.fromOffset(tonal and 10 or 4, 0)
+	name.Position = UDim2.fromOffset(tonal and 10 or 8, 0)
 	name.Size = UDim2.new(1, tonal and -62 or -46, 1, 0)
 	name.TextWrapped = false
 	name.TextTruncate = Enum.TextTruncate.AtEnd
@@ -7827,10 +7833,10 @@ function Elements:Keybind(opts)
 		BackgroundTransparency = 1,
 		Parent = self.Container,
 	})
-	fill_row(row, 3)
+	fill_row(row, 2)
 	local name = Label(row, opts.Text or "keybind", (LabelColor(opts, Theme.Text)))
-	name.Position = UDim2.fromOffset(4, 0)
-	name.Size = UDim2.new(1, -92, 1, 0)
+	name.Position = UDim2.fromOffset(8, 0)
+	name.Size = UDim2.new(1, -96, 1, 0)
 	name.TextWrapped = false
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 
@@ -7889,7 +7895,7 @@ function Elements:Keybind(opts)
 			)
 			pillWidthTween:Play()
 		end
-		name.Size = UDim2.new(1, -(targetWidth + 8), 1, 0)
+		name.Size = UDim2.new(1, -(targetWidth + 16), 1, 0)
 		pl.Text = display
 	end
 
