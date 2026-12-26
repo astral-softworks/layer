@@ -11372,8 +11372,10 @@ function Library:Window(opts)
 			ZIndex = 265,
 			Parent = surface,
 		})
-		local lList = List(footerLeft, 10, Enum.FillDirection.Horizontal)
-		lList.VerticalAlignment = Enum.VerticalAlignment.Center
+		if tabStyle ~= "side" then
+			local lList = List(footerLeft, 10, Enum.FillDirection.Horizontal)
+			lList.VerticalAlignment = Enum.VerticalAlignment.Center
+		end
 	end
 
 	local overlay = New("Frame", {
@@ -11462,15 +11464,38 @@ function Library:Window(opts)
 			const title_end = 20 + title.AbsoluteSize.X / math.max(scale.Scale, 0.05)
 			const top = (collapsed or title_end > width) and 50 or 8
 			const goal = { Position = UDim2.fromOffset(8, top), Size = UDim2.new(0, width, 1, -(top + 8)) }
-			const left = { Position = UDim2.new(0, collapsed and 14 or 28, 1, -(footerHeight + 8)) }
 			if info then
 				Tween(sidebar, goal, info)
 			else
 				sidebar.Position, sidebar.Size = goal.Position, goal.Size
 			end
+			info = info or TweenInfo.new(0)
+			const tools = {}
 			if footerLeft then
-				Tween(footerLeft, left, info or TweenInfo.new(0))
+				for index, tool in footerLeft:GetChildren() do
+					if tool:IsA("GuiObject") then
+						table.insert(tools, { tool = tool, order = tool.LayoutOrder * 100 + index })
+					end
+				end
+				table.sort(tools, function(a, b)
+					return a.order < b.order
+				end)
+				Tween(footerLeft, { Position = UDim2.new(0, collapsed and 27 or 28, 1, -(footerHeight + 8)) }, info)
 			end
+			-- The compact strip only fits one icon across, so the tools stack upwards.
+			const stack = collapsed and math.max(#tools - 1, 0) * 30 or 0
+			for index, entry in tools do
+				entry.tool.AnchorPoint = Vector2.new(0, 0.5)
+				const position = collapsed and UDim2.new(0, 0, 0.5, (index - #tools) * 30) or UDim2.new(0, (index - 1) * 26, 0.5, 0)
+				Tween(entry.tool, { Position = position }, info)
+			end
+			const tabs_bottom = math.max(footerHeight + 11, footerHeight + 8 + stack)
+			Tween(tabBar, { Size = UDim2.new(0, width - 12, 1, -(58 + tabs_bottom)) }, info)
+		end
+		if footerLeft then
+			Track(footerLeft.ChildAdded:Connect(function()
+				task.defer(sync_sidebar)
+			end))
 		end
 		Track(title:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 			sync_sidebar()
@@ -11646,7 +11671,6 @@ function Library:Window(opts)
 			local left = 14 + sidebarWidth + 14
 			const duration = immediate and 0 or AnimationInfo("Tab").Time * 1.5
 			local info = TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-			Tween(tabBar, { Size = UDim2.new(0, sidebarWidth, 1, -(47 + footerHeight + 22)) }, info)
 			Tween(shell, {
 				Position = UDim2.fromOffset(left, 58),
 				Size = UDim2.new(1, -(14 + left), 1, -(47 + footerHeight + 22)),
