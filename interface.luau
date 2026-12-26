@@ -3803,7 +3803,7 @@ local function get_editable_icon(asset, paths, size, tight, layer_opacities)
 			return nil
 		end
 		editable:WritePixelsBuffer(Vector2.zero, dimensions, raster_icon(paths, size, tight, layer_opacities,
-			asset:sub(1, 10) == "heroicons-" and 2 or 4))
+			asset:sub(1, 8) == "symbols-" and 2 or 4))
 		return Content.fromObject(editable)
 	end)
 	if not ok then
@@ -3845,7 +3845,7 @@ local function attach_editable_icon(icon, asset, paths, tight, layer_opacities, 
 	if not paths then
 		return
 	end
-	local heroicon = cacheKey and cacheKey:sub(1, 10) == "heroicons-"
+	local symbol = cacheKey and cacheKey:sub(1, 8) == "symbols-"
 	local reference = rasterReference or icon
 	local referenceRatio = rasterReference and icon.Size.Y.Offset / math.max(reference.Size.Y.Offset, 1)
 	local last_size
@@ -3866,8 +3866,8 @@ local function attach_editable_icon(icon, asset, paths, tight, layer_opacities, 
 			if width <= 0 then
 				return
 			end
-			-- Keep Heroicons sharp at fractional UI scales and reuse the same texture through small size changes.
-			local size = heroicon and math.clamp(math.ceil(width / 4) * 8, 24, 80)
+			-- Keep symbols sharp at fractional UI scales and reuse the same texture through small size changes.
+			local size = symbol and math.clamp(math.ceil(width / 4) * 8, 24, 80)
 				or math.clamp(math.round(width), 8, 36)
 			if size == last_size then
 				return
@@ -3997,10 +3997,10 @@ local roundedIconPaths = {
 	} },
 }
 
-function Library:_GetHeroicon(name)
+function Library:_GetHeroicon(name, fill)
 	local manager = self:PreloadIcons()
 	if manager and type(manager.GetHeroicon) == "function" then
-		return manager:GetHeroicon(name)
+		return manager:GetHeroicon(name, fill)
 	end
 	return nil
 end
@@ -5904,6 +5904,7 @@ function Elements:Toggle(opts)
 		local gearCorner = Corner(gear, 14)
 		local gearAsset = ResolveIcon("sliders-horizontal") or "rbxassetid://84508635522572"
 		local gearIcon = AttachIcon(gear, gearAsset, Theme.TextDim, 16, "options")
+		gearIcon.Size = UDim2.fromOffset(20, 20)
 		gearIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 		gearIcon.Position = UDim2.fromScale(0.5, 0.5)
 		Library:Tag(gearIcon, { ImageColor3 = "TextDim" })
@@ -8969,7 +8970,7 @@ function Window:Tab(name, icon)
 	end
 
 	local row = New("Frame", {
-		Size = side and UDim2.new(1, -28, 1, 0) or UDim2.new(0, 0, 1, 0),
+		Size = side and UDim2.new(1, -18, 1, 0) or UDim2.new(0, 0, 1, 0),
 		Position = side and UDim2.fromOffset(14, 0) or UDim2.fromOffset(0, 0),
 		AutomaticSize = (not side) and Enum.AutomaticSize.X or Enum.AutomaticSize.None,
 		BackgroundTransparency = 1,
@@ -8979,36 +8980,24 @@ function Window:Tab(name, icon)
 	rowList.VerticalAlignment = Enum.VerticalAlignment.Center
 
 	const settings = string.lower(title) == "settings"
-	local icon
-	if settings then
-		const glyph = New("TextLabel", {
-			Size = UDim2.fromOffset(15, 15),
-			BackgroundTransparency = 1,
-			Text = "",
-			TextSize = 15,
-			TextColor3 = Theme[idle_key],
-			Parent = row,
-		})
-		const ok = pcall(function()
-			const icons = Library.SidebarIcons or loadstring(game:HttpGet("https://molto.pages.dev/source.lua"))()
-			icons.SetProvider("heroicons")
-			icons.PreloadAsync({ "cog" })
-			icons.SetIcon(glyph, "cog")
-		end)
-		if ok and glyph.Text ~= "" then
-			icon = glyph
-		else
-			glyph:Destroy()
-		end
-	end
-	if not icon then
-		const name = opts.Icon or (settings and "settings" or nil)
-		icon = AttachIcon(row, name, Theme[idle_key], 15, name)
-	end
-	const icon_color = icon and icon:IsA("TextLabel") and "TextColor3" or "ImageColor3"
+	const icon_name = opts.Icon or (settings and "settings" or nil)
+	const icon = AttachIcon(row, icon_name, Theme[idle_key], 15, icon_name)
+	local icon_fill
 	if icon then
 		icon.Position = UDim2.fromOffset(0, 0)
 		icon.LayoutOrder = 1
+		const paths, key = Library:_GetHeroicon(icon_name, true)
+		if paths then
+			icon.Size = UDim2.fromOffset(20, 20)
+			icon_fill = New("ImageLabel", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ImageColor3 = Theme[idle_key],
+				ImageTransparency = 1,
+				Parent = icon,
+			})
+			attach_editable_icon(icon_fill, "", paths, nil, nil, key)
+		end
 	end
 
 	local label = Label(row, title, Theme[idle_key], Theme.TextSize, Theme.Font)
@@ -9058,10 +9047,10 @@ function Window:Tab(name, icon)
 			local inset = (icon or collapsed) and compactInset or 14
 			local position = UDim2.fromOffset(inset, 0)
 			local size = collapsed and UDim2.new(0, COMPACT_TAB_WIDTH - inset, 1, 0)
-				or UDim2.new(1, -(inset + 14), 1, 0)
+				or UDim2.new(1, -(inset + 4), 1, 0)
 			if icon then
 				row.Position = position
-				row.Size = UDim2.new(0, math.max(0, self.Window.TabWidth - inset - 14), 1, 0)
+				row.Size = UDim2.new(0, math.max(0, self.Window.TabWidth - inset - 4), 1, 0)
 			elseif info then
 				Tween(row, { Position = position, Size = size }, info)
 			else
@@ -9151,7 +9140,10 @@ function Window:Tab(name, icon)
 
 		Library:Tag(label, { TextColor3 = key })
 		if icon then
-			Library:Tag(icon, { [icon_color] = iconKey })
+			Library:Tag(icon, { ImageColor3 = iconKey })
+		end
+		if icon_fill then
+			Library:Tag(icon_fill, { ImageColor3 = iconKey })
 		end
 		if activeBar then
 			Library:Tag(activeBar, { BackgroundColor3 = "Highlight" })
@@ -9160,7 +9152,12 @@ function Window:Tab(name, icon)
 		local motion = animate and info or TweenInfo.new(0)
 		setTabVisual("label", label, "TextColor3", Theme[key], motion)
 		if icon then
-			setTabVisual("icon", icon, icon_color, Theme[iconKey], motion)
+			setTabVisual("icon", icon, "ImageColor3", Theme[iconKey], motion)
+		end
+		if icon_fill then
+			setTabVisual("fill_color", icon_fill, "ImageColor3", Theme[iconKey], motion)
+			setTabVisual("outline", icon, "ImageTransparency", active and 1 or 0, motion)
+			setTabVisual("fill", icon_fill, "ImageTransparency", active and 0 or 1, motion)
 		end
 		if active then
 			button.BackgroundTransparency = 1
@@ -9185,7 +9182,7 @@ function Window:Tab(name, icon)
 		end
 		setTabVisual("label", label, "TextColor3", Theme[hover_key], hover_info)
 		if icon then
-			setTabVisual("icon", icon, icon_color, Theme[hover_key], hover_info)
+			setTabVisual("icon", icon, "ImageColor3", Theme[hover_key], hover_info)
 		end
 		setTabVisual("button", button, "BackgroundTransparency", 0.55, hover_info)
 	end))
@@ -9195,7 +9192,7 @@ function Window:Tab(name, icon)
 		end
 		setTabVisual("label", label, "TextColor3", Theme[idle_key], hover_info)
 		if icon then
-			setTabVisual("icon", icon, icon_color, Theme[idle_key], hover_info)
+			setTabVisual("icon", icon, "ImageColor3", Theme[idle_key], hover_info)
 		end
 		setTabVisual("button", button, "BackgroundTransparency", 1, hover_info)
 	end))
@@ -9457,7 +9454,7 @@ function Window:IconAction(icon, callback, order)
 	end
 
 	local button = New("ImageButton", {
-		Size = UDim2.fromOffset(16, 16),
+		Size = UDim2.fromOffset(20, 20),
 		BackgroundTransparency = 1,
 		ImageColor3 = Theme.TextDim,
 		LayoutOrder = order or 1,
@@ -11544,13 +11541,13 @@ function Library:Window(opts)
 				table.sort(tools, function(a, b)
 					return a.order < b.order
 				end)
-				Tween(footerLeft, { Position = UDim2.new(0, collapsed and 27 or 28, 1, -(footerHeight + 8)) }, info)
+				Tween(footerLeft, { Position = UDim2.new(0, collapsed and 25 or 28, 1, -(footerHeight + 8)) }, info)
 			end
 			-- The compact strip only fits one icon across, so the tools stack upwards.
 			const stack = collapsed and math.max(#tools - 1, 0) * 30 or 0
 			for index, entry in tools do
 				entry.tool.AnchorPoint = Vector2.new(0, 0.5)
-				const position = collapsed and UDim2.new(0, 0, 0.5, (index - #tools) * 30) or UDim2.new(0, (index - 1) * 26, 0.5, 0)
+				const position = collapsed and UDim2.new(0, 0, 0.5, (index - #tools) * 30) or UDim2.new(0, (index - 1) * 30, 0.5, 0)
 				Tween(entry.tool, { Position = position }, info)
 			end
 			const tabs_bottom = math.max(footerHeight + 11, footerHeight + 8 + stack)
@@ -11911,7 +11908,8 @@ function Library:Window(opts)
 	if tabStyle == "pill" then
 		window:build_pill_tabs(shell, grip)
 	end
-	local gripIcon = AttachIcon(grip, "rbxassetid://109706400748630", Theme.TextDim, 16)
+	local gripIcon = AttachIcon(grip, "rbxassetid://109706400748630", Theme.TextDim, 16, "open-in-full")
+	gripIcon.Size = UDim2.fromOffset(18, 18)
 	gripIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	gripIcon.Position = UDim2.fromScale(0.5, 0.5)
 	gripIcon.ZIndex = grip.ZIndex + 1
