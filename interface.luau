@@ -134,8 +134,8 @@ end
 
 local MAX_DISPLAY_ORDER = 2147483647
 
-local EASE = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local EASE_FAST = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local EASE = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local EASE_FAST = TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local SetVisual, GetVisualValue
 
@@ -227,12 +227,12 @@ Library.Open = true
 
 Library.Animations = {
 	Enabled = true,
-	Window = 0.26,
-	Popup = 0.18,
-	Tab = 0.22,
-	Modal = 0.24,
-	Section = 0.26,
-	Tooltip = 0.14,
+	Window = 0.34,
+	Popup = 0.26,
+	Tab = 0.32,
+	Modal = 0.32,
+	Section = 0.34,
+	Tooltip = 0.18,
 }
 Library.ToggleKey = Enum.KeyCode.End
 Library.ToggleInput = nil
@@ -1064,6 +1064,7 @@ local function New(class, props, children)
 	end
 	if class == "ScrollingFrame" then
 		inst.ScrollBarThickness = 0
+		inst.ScrollBarImageTransparency = 1
 		inst.VerticalScrollBarInset = Enum.ScrollBarInset.None
 		inst.HorizontalScrollBarInset = Enum.ScrollBarInset.None
 		if AttachScrollHint and scrollHint ~= false then
@@ -2580,9 +2581,9 @@ local function MotionCurve(damping, stiffness, settleTime)
 	end
 end
 
-local EffectsProgress = MotionCurve(1, 3800, 0.14)
-local SpatialProgress = MotionCurve(1, 800, 0.29)
-local ExpressiveProgress = MotionCurve(0.69, 480, 0.40)
+local EffectsProgress = MotionCurve(1, 1100, 0.16)
+local SpatialProgress = MotionCurve(1, 480, 0.29)
+local ExpressiveProgress = MotionCurve(0.72, 330, 0.50)
 local BezierTween, SpringTween
 
 do
@@ -4535,13 +4536,15 @@ local function MakeButton(parent, opts, size, order)
 	Hover(btn, face, "Field", "FieldHover")
 	local ripple = ButtonRipple(face, button_face_height / 2)
 	const function release()
-		Tween(press, { Scale = 1 }, EASE)
+		if press.Scale ~= 1 then
+			SpringTween(press, { Scale = 1 }, 0.45, 0.5, 420)
+		end
 	end
 	Track(btn.InputBegan:Connect(function(input)
 		if state.Enabled then
 			ripple(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				Tween(press, { Scale = 0.97 }, TweenInfo.new(0.09))
+				Tween(press, { Scale = 0.95 }, TweenInfo.new(0.12))
 			end
 		end
 	end))
@@ -5399,11 +5402,12 @@ function Elements:Toggle(opts)
 			const radius = bounds.Y * 0.5
 			const progress = (fill.Position.X.Scale - thumbInsetScale) / (1 - 2 * thumbInsetScale)
 			const center = start + Vector2.new(radius + (bounds.X - bounds.Y) * progress, radius)
-			const diameter = bounds.Y * thumbScale * (thumb_size + 2) / thumb_size
+			const diameter = bounds.Y * fill.Size.Y.Scale * (thumb_size + 2) / thumb_size
 			place_subpixel(thumb, origin, center, Vector2.new(diameter, diameter), scale, 40)
 		end
 		strip = Library:_page_offset(box, paint_thumb)
 		Track(fill:GetPropertyChangedSignal("Position"):Connect(paint_thumb))
+		Track(fill:GetPropertyChangedSignal("Size"):Connect(paint_thumb))
 		Track(watch_subpixel_origin(box, strip, paint_thumb))
 		Track(box:GetPropertyChangedSignal("AbsoluteSize"):Connect(paint_thumb))
 		paint_thumb()
@@ -5524,9 +5528,9 @@ function Elements:Toggle(opts)
 			const spr = animated and Library:_GetSpr()
 			if spr then
 				-- The spring keeps its speed when the switch is flipped back mid-way.
-				spr.target(fill, 0.66, 3.6, goal)
+				spr.target(fill, 0.7, 3, goal)
 			elseif animated then
-				SpringTween(fill, goal, 0.36, 0.66, 510)
+				SpringTween(fill, goal, 0.46, 0.7, 355)
 			else
 				if Library.Addons.Spr then
 					Library.Addons.Spr.stop(fill, "Position")
@@ -5542,7 +5546,7 @@ function Elements:Toggle(opts)
 	end, row)
 
 	local function render(animate)
-		local info = animate and TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		local info = animate and TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 			or TweenInfo.new(0)
 		local dimmed = api.Enabled == false and api.Dimmed == true
 		local textKey = dimmed and "TextDim" or "Text"
@@ -5599,6 +5603,26 @@ function Elements:Toggle(opts)
 		end
 	end
 
+	const function press_thumb(pressed)
+		const size = pressed and thumbScale * 0.82 or thumbScale
+		if fill.Size.Y.Scale == size then
+			return
+		end
+		const goal = { Size = UDim2.fromScale(size, size) }
+		if pressed then
+			Tween(fill, goal, TweenInfo.new(0.12))
+		else
+			SpringTween(fill, goal, 0.45, 0.5, 420)
+		end
+	end
+	Track(hit.MouseButton1Down:Connect(function()
+		if api.Enabled ~= false then
+			press_thumb(true)
+		end
+	end))
+	Track(hit.MouseButton1Up:Connect(function()
+		press_thumb(false)
+	end))
 	Track(hit.Activated:Connect(function()
 		if api.Enabled == false then
 			return
@@ -5616,6 +5640,7 @@ function Elements:Toggle(opts)
 		Tween(text, { TextColor3 = Theme.TextBright }, EASE_FAST)
 	end))
 	Track(hit.MouseLeave:Connect(function()
+		press_thumb(false)
 		TweenTheme(row, "BackgroundColor3", "Field", EASE_FAST)
 		if customLabel then
 			return
@@ -6705,7 +6730,7 @@ function Elements:Dropdown(opts)
 		end
 		calculateHeight(shown)
 		if api.Open and not layoutOnly then
-			local info = animateResize and TweenInfo.new(0.18, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+			local info = animateResize and TweenInfo.new(0.26, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 				or TweenInfo.new(0)
 			resizeShell(openHeight, info)
 		end
@@ -6748,7 +6773,7 @@ function Elements:Dropdown(opts)
 		local function reveal()
 			if ticket == resizeTicket and api.Open and openingRevealPending then
 				openingRevealPending = false
-				fadeOptions(0, info.Time <= 0 and 0 or 0.12)
+				fadeOptions(0, info.Time <= 0 and 0 or 0.18)
 			end
 		end
 		if info.Time <= 0 then
@@ -6759,11 +6784,11 @@ function Elements:Dropdown(opts)
 		local goal = { Size = UDim2.new(1, 0, 0, height) }
 		-- Let the opening settle visibly. Keep search reflow and closing within their bounds.
 		if openingRevealPending then
-			sizeTween = SpringTween(shell, goal, 0.40, 0.69, 480)
+			sizeTween = SpringTween(shell, goal, 0.5, 0.72, 330)
 		elseif api.Open then
 			sizeTween = Tween(shell, goal, info)
 		else
-			sizeTween = SpringTween(shell, goal, 0.29, 1, 800)
+			sizeTween = SpringTween(shell, goal, 0.36, 1, 480)
 		end
 		reveal()
 	end
@@ -6773,7 +6798,7 @@ function Elements:Dropdown(opts)
 		if arrowTween then
 			arrowTween:Cancel()
 		end
-		arrowTween = SpringTween(chev, goal, immediate and 0 or 0.30, 0.8, 800)
+		arrowTween = SpringTween(chev, goal, immediate and 0 or 0.42, 0.8, 420)
 	end
 
 	function api:SetOpen(state, immediate)
@@ -6848,7 +6873,7 @@ function Elements:Dropdown(opts)
 					paint_option(row, TweenInfo.new(0))
 				end
 			end
-			fadeOptions(1, immediate and 0 or 0.12)
+			fadeOptions(1, immediate and 0 or 0.16)
 			resizeShell(toggle_row_height, info)
 		end
 		return self
@@ -7172,7 +7197,6 @@ function Elements:Slider(opts)
 	local head = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 22),
 		BackgroundTransparency = 1,
-		ClipsDescendants = true,
 		Parent = block,
 	})
 
@@ -7194,6 +7218,7 @@ function Elements:Slider(opts)
 		ThemeTag = { PlaceholderColor3 = "TextDim" },
 	})
 	const outline = style_keybind_chip(valueBox, valueBox)
+	outline.Transparency = 1
 	Pad(valueBox, 0, 7, 0, 7)
 
 	local valueLimit = New("UISizeConstraint", { MaxSize = Vector2.new(0, 22), Parent = valueBox })
@@ -7350,7 +7375,7 @@ function Elements:Slider(opts)
 	end))
 
 	Track(valueBox.FocusLost:Connect(function(entered)
-		Tween(outline, { Transparency = 0.7 }, EASE_FAST)
+		Tween(outline, { Transparency = 1 }, EASE_FAST)
 		if entered then
 			local num = tonumber(valueBox.Text)
 			if num then
@@ -7392,7 +7417,11 @@ function Elements:Slider(opts)
 	end
 
 	local function paint_thumb(pressed)
-		Tween(knob, { Size = knob_size(pressed) }, EASE_FAST)
+		if pressed then
+			Tween(knob, { Size = knob_size(true) }, EASE_FAST)
+		else
+			SpringTween(knob, { Size = knob_size(false) }, 0.45, 0.6, 420)
+		end
 	end
 
 	local function fromX(x)
@@ -8453,7 +8482,7 @@ local function CreateSection(window, parent, title, order)
 		local ticket = revision
 		local opening = self.Open
 		local animate = AnimationInfo("Section", not opening).Time > 0
-		local fadeInfo = TweenInfo.new(animate and 0.12 or 0, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+		local fadeInfo = TweenInfo.new(animate and 0.18 or 0, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 
 		stopWatchingReveal()
 		if sectionSizeMotion then
@@ -8469,7 +8498,7 @@ local function CreateSection(window, parent, title, order)
 		local target = content.AbsoluteSize.Y / scale
 		body.AutomaticSize = Enum.AutomaticSize.None
 		body.Size = UDim2.new(1, 0, 0, current)
-		sectionChevronMotion = SpringTween(hchev, { Rotation = opening and 0 or 180 }, animate and 0.30 or 0, 0.8, 800)
+		sectionChevronMotion = SpringTween(hchev, { Rotation = opening and 0 or 180 }, animate and 0.42 or 0, 0.8, 420)
 
 		local function reveal()
 			stopWatchingReveal()
@@ -8489,7 +8518,7 @@ local function CreateSection(window, parent, title, order)
 			else
 				reveal()
 			end
-			sectionSizeMotion = SpringTween(body, { Size = UDim2.new(1, 0, 0, target) }, animate and 0.40 or 0, 0.69, 480, function()
+			sectionSizeMotion = SpringTween(body, { Size = UDim2.new(1, 0, 0, target) }, animate and 0.5 or 0, 0.72, 330, function()
 				if ticket == revision and body.Parent then
 					if revealConnection then
 						reveal()
@@ -8505,7 +8534,7 @@ local function CreateSection(window, parent, title, order)
 					return
 				end
 				body.ClipsDescendants = true
-				sectionSizeMotion = SpringTween(body, { Size = UDim2.new(1, 0, 0, 0) }, animate and 0.29 or 0, 1, 800)
+				sectionSizeMotion = SpringTween(body, { Size = UDim2.new(1, 0, 0, 0) }, animate and 0.36 or 0, 1, 480)
 			end)
 		end
 
@@ -9135,7 +9164,7 @@ function Window:Tab(name, icon)
 	end
 
 	const native = game:GetService("TweenService")
-	const hover_info = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	const hover_info = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	local function setTabVisual(slot, object, property, value, info)
 		if not object then
 			return
@@ -9315,11 +9344,11 @@ function Window:SetTab(tab)
 	local previous = self.ActiveTab
 	self.ActiveTab = tab
 	if previous then
-		previous:SetActive(false, true, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+		previous:SetActive(false, true, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
 		previous.Page.Active = false
 		previous.Page.Interactable = false
 	end
-	tab:SetActive(true, true, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+	tab:SetActive(true, true, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
 	tab.Page.Active = true
 	tab.Page.Interactable = true
 
@@ -9334,8 +9363,8 @@ function Window:SetTab(tab)
 	if previous and self.Visible and AnimationInfo("Tab").Time > 0 then
 		const offset = tab.Page.LayoutOrder > previous.Page.LayoutOrder and 0.05 or -0.05
 		strip.Position = self.TabStyle == "side" and UDim2.fromScale(0, offset) or UDim2.fromScale(offset, 0)
-		Fade(tab.Page, true, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), nil, true, true)
-		self.page_motion = game:GetService("TweenService"):Create(strip, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 0) })
+		Fade(tab.Page, true, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), nil, true, true)
+		self.page_motion = game:GetService("TweenService"):Create(strip, TweenInfo.new(0.42, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 0) })
 		self.page_motion:Play()
 	else
 		tab.Page.Visible = true
@@ -10453,15 +10482,22 @@ function Window:build_pill_tabs(shell, grip)
 	const tab_gap = 4
 	List(tabs, tab_gap, Enum.FillDirection.Horizontal)
 	const native = game:GetService("TweenService")
-	const slide = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	const follow = TweenInfo.new(0.56, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 	const actions = self.Footer and self.Footer:FindFirstChildOfClass("UIListLayout")
 	local motion, pan, resize
 	local last_width, last_left, last_size
 	local compact, view, small, full = false, 0, 0, 0
 
+	const function glide(object, goal, resizing)
+		if resizing then
+			const tween = native:Create(object, follow, goal)
+			tween:Play()
+			return tween
+		end
+		return SpringTween(object, goal, 0.5, 0.84, 300)
+	end
+
 	function self:move_tab_pill(button, animate, resizing)
-		const info = resizing and follow or slide
 		const moving = animate and marker.Visible and AnimationInfo("Tab").Time > 0
 		const active = self.ActiveTab
 		const content = compact and (small + (active and active.pill_text or 0)) or full
@@ -10483,6 +10519,7 @@ function Window:build_pill_tabs(shell, grip)
 				continue
 			end
 			tab.pill_target, tab.pill_inner = w, inner
+			Tween(tab.Label, { TextTransparency = (selected or not compact) and 0 or 1 }, TweenInfo.new(moving and 0.12 or 0))
 			const size = UDim2.fromOffset(w, 36)
 			const row_size = UDim2.fromOffset(inner, 36)
 			if tab.pill_motion then
@@ -10494,11 +10531,9 @@ function Window:build_pill_tabs(shell, grip)
 				tab.row_motion = nil
 			end
 			if moving then
-				tab.pill_motion = native:Create(tab.Button, info, { Size = size })
-				tab.pill_motion:Play()
+				tab.pill_motion = glide(tab.Button, { Size = size }, resizing)
 				if tab.pill_row.Size ~= row_size then
-					tab.row_motion = native:Create(tab.pill_row, info, { Size = row_size })
-					tab.row_motion:Play()
+					tab.row_motion = glide(tab.pill_row, { Size = row_size }, resizing)
 				end
 			else
 				tab.Button.Size = size
@@ -10520,8 +10555,7 @@ function Window:build_pill_tabs(shell, grip)
 				resize = nil
 			end
 			if moving and dock.Size ~= bounds then
-				resize = native:Create(dock, info, { Size = bounds })
-				resize:Play()
+				resize = glide(dock, { Size = bounds }, resizing)
 			else
 				dock.Size = bounds
 			end
@@ -10538,8 +10572,7 @@ function Window:build_pill_tabs(shell, grip)
 				motion = nil
 			end
 			if moving then
-				motion = native:Create(marker, info, { Position = pos, Size = size })
-				motion:Play()
+				motion = glide(marker, { Position = pos, Size = size }, resizing)
 			else
 				marker.Position = pos
 				marker.Size = size
@@ -10557,17 +10590,20 @@ function Window:build_pill_tabs(shell, grip)
 		const target = math.clamp(current, first * scale, last * scale)
 		if target ~= current then
 			if moving then
-				pan = native:Create(scroll, info, { CanvasPosition = Vector2.new(target, 0) })
-				pan:Play()
+				pan = glide(scroll, { CanvasPosition = Vector2.new(target, 0) }, resizing)
 			else
 				scroll.CanvasPosition = Vector2.new(target, 0)
 			end
 		end
 	end
 
+	local last_scale
 	const function layout()
 		const scale = math.max(self.Scale.Scale, 0.05)
-		const frame_width = math.round(self.surface.AbsoluteSize.X / scale)
+		-- Rendered sizes lag behind a scale change, which would briefly collapse the labels.
+		const frame_width = self.Scale.Parent.Size.X.Offset
+		const rescaled = last_scale ~= scale
+		last_scale = scale
 		local left, right = 0, 62
 		if actions then
 			const tool_width = tools.AbsoluteContentSize.X
@@ -10604,7 +10640,7 @@ function Window:build_pill_tabs(shell, grip)
 			small += base + tab_gap
 		end
 		compact = full + 14 * count > view
-		self:move_tab_pill(self.ActiveTab and self.ActiveTab.Button, self.Visible and dock.Visible, true)
+		self:move_tab_pill(self.ActiveTab and self.ActiveTab.Button, self.Visible and dock.Visible and not rescaled, true)
 	end
 	self.layout_pill = layout
 	if actions then
@@ -11529,7 +11565,7 @@ function Library:Window(opts)
 				motion = nil
 			end
 			if animate and segment.Visible and AnimationInfo("Tab").Time > 0 then
-				motion = native:Create(segment, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = pos, Size = size })
+				motion = native:Create(segment, TweenInfo.new(0.42, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = pos, Size = size })
 				motion:Play()
 			else
 				segment.Position, segment.Size = pos, size
@@ -11601,7 +11637,7 @@ function Library:Window(opts)
 		Corner(pill, 18)
 		subpixel_capsule(pill, false, true)
 		const native = game:GetService("TweenService")
-		const slide = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+		const slide = TweenInfo.new(0.42, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 		local motion, goal
 
 		function window:move_tab_pill(button, animate)
