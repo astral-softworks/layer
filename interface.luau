@@ -556,8 +556,8 @@ do
 	if asset and type(isfile) == "function" and type(writefile) == "function" then
 		const ok, err = pcall(function()
 			const faces = {}
-			for _, font in { { "Regular", 400, 138408 }, { "Medium", 500, 138688 } } do
-				const name = "GoogleSansText-" .. font[1] .. ".ttf"
+			for _, font in { { "Regular", 400, 108856 }, { "Medium", 500, 109012 } } do
+				const name = "GoogleSansFlex-" .. font[1] .. ".ttf"
 				const file = LayerWorkspacePath(name)
 				if not isfile(file) then
 					const bytes = game:HttpGet(Library.BaseUrl .. "fonts/" .. name)
@@ -566,8 +566,8 @@ do
 				end
 				table.insert(faces, { name = font[1], weight = font[2], style = "normal", assetId = asset(file) })
 			end
-			const family = LayerWorkspacePath("GoogleSansText.font")
-			writefile(family, HttpService:JSONEncode({ name = "Google Sans", faces = faces }))
+			const family = LayerWorkspacePath("GoogleSansFlex.font")
+			writefile(family, HttpService:JSONEncode({ name = "Google Sans Flex", faces = faces }))
 			const id = asset(family)
 			Library.FontRegularFace = Font.new(id, Enum.FontWeight.Regular, Enum.FontStyle.Normal)
 			Library.FontMediumFace = Font.new(id, Enum.FontWeight.Medium, Enum.FontStyle.Normal)
@@ -575,7 +575,7 @@ do
 			Library.FontFace = Library.FontRegularFace
 		end)
 		if not ok then
-			warn("layer.app | failed to load Google Sans: " .. tostring(err))
+			warn("layer.app | failed to load Google Sans Flex: " .. tostring(err))
 		end
 	end
 end
@@ -4726,16 +4726,26 @@ local function MeasureRenderedTextWidth(label, value, richText)
 	).X
 end
 
--- GetTextSize only knows the built-in font, so scale its result to the loaded one.
-local text_ratio = 1.1
+-- GetTextSize only knows the built-in font and GetTextBoundsAsync can yield, so the island adds up character widths.
+const char_widths = {}
 task.spawn(function()
-	const sample = "Instant kill, menu key, 0123456789 fps"
-	const builtin = TextService:GetTextSize(sample, 16, Theme.FontMedium, Vector2.new(10000, 100)).X
-	const width = MeasureRenderedTextWidth({ FontFace = Library.FontMediumFace, TextSize = 16, Font = Theme.FontMedium }, sample)
-	text_ratio = math.max(1, width / math.max(1, builtin)) * 1.04
+	const label = { FontFace = Library.FontMediumFace, TextSize = 100, Font = Theme.FontMedium }
+	const edges = MeasureRenderedTextWidth(label, "||")
+	const widths = {}
+	for code = 32, 126 do
+		const char = string.char(code)
+		widths[char] = math.max(0, MeasureRenderedTextWidth(label, "|" .. char .. "|") - edges) / 100
+	end
+	for char, width in widths do
+		char_widths[char] = width
+	end
 end)
 local function estimate_text_width(text, size)
-	return TextService:GetTextSize(text, size, Theme.FontMedium, Vector2.new(10000, 100)).X * text_ratio
+	local width = 0
+	for char in string.gmatch(text, "[%z\1-\127\194-\244][\128-\191]*") do
+		width += char_widths[char] or 0.65
+	end
+	return width * size * 1.02
 end
 
 local function MeasureTooltipTextWidth(label, text, maxWidth)
@@ -16511,10 +16521,10 @@ local function placeWatermarkStats(library, bubble, desiredWidth)
 	local viewport = GetDragViewportSize()
 	local scale = math.max(library:GetInterfaceScale(), 0.05)
 	local sideWidth = math.floor(panel.AbsolutePosition.X / scale) - watermarkBubbleGap - 14
-	if sideWidth >= 92 then
+	if sideWidth >= desiredWidth then
 		bubble.AnchorPoint = Vector2.new(1, 0.5)
 		bubble.Position = UDim2.new(0, -watermarkBubbleGap, 0.5, 0)
-		return UDim2.fromOffset(math.min(desiredWidth, sideWidth), watermarkStatsHeight)
+		return UDim2.fromOffset(desiredWidth, watermarkStatsHeight)
 	end
 
 	local roomBelow = viewport.Y - panel.AbsolutePosition.Y - panel.AbsoluteSize.Y
@@ -16902,12 +16912,12 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		if has_amount then
 			const amount_size = Theme.TextSize - (has_toggle and 2 or 1)
 			local measured = estimate_text_width(amountText, amount_size)
-			amountWidth = math.clamp(math.ceil(measured) + 2, 24, phase and 320 or has_toggle and 132 or 82)
+			amountWidth = math.clamp(math.ceil(measured) + 2, 24, phase and 420 or has_toggle and 300 or 140)
 		end
 		local trailingWidth = phase and 0 or hasMeter and amountWidth + 12 or 60
 		const text_width = has_toggle and math.max(labelWidth, amountWidth) or labelWidth
 		local minimum = hasMeter and 160 or 138
-		local width = math.clamp(text_width + activity.MessageInset + rightInset + trailingWidth + 2, minimum, 320)
+		local width = math.clamp(text_width + activity.MessageInset + rightInset + trailingWidth + 2, minimum, 480)
 		return {
 			Amount = amountText,
 			Ratio = ratio,
