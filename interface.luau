@@ -4772,7 +4772,8 @@ local function MakeHint(owner, parent, text, order)
 	local mark = New("TextButton", {
 		Size = UDim2.fromOffset(22, 22),
 		AnchorPoint = Vector2.new(0, 0.5),
-		BackgroundColor3 = Theme.Group,
+		BackgroundColor3 = Theme.FieldHover,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "?",
@@ -4785,12 +4786,12 @@ local function MakeHint(owner, parent, text, order)
 		LayoutOrder = order or 2,
 		Name = "Hint",
 		Parent = parent,
-		ThemeTag = { BackgroundColor3 = "Group", TextColor3 = "TextDim" },
+		ThemeTag = { BackgroundColor3 = "FieldHover", TextColor3 = "TextDim" },
 	})
 
 	Corner(mark, 11)
 	local function paint_hint(hovered)
-		TweenTheme(mark, "BackgroundColor3", hovered and "FieldHover" or "Group", EASE_FAST)
+		Tween(mark, { BackgroundTransparency = hovered and 0 or 1 }, EASE_FAST)
 		TweenTheme(mark, "TextColor3", hovered and "Accent" or "TextDim", EASE_FAST)
 	end
 	Track(mark.MouseEnter:Connect(function()
@@ -5059,7 +5060,8 @@ do
 	end
 
 	function Library:RefinePresetSurfaces(light)
-		local tone = light and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
+		const hue, sat = Theme.Window:ToHSV()
+		const tone = light and Color3.new(0, 0, 0) or Color3.fromHSV(hue, sat * 0.75, 1)
 		local function layer(base, current, depth)
 			return current:Lerp(base:Lerp(tone, depth), 0.45)
 		end
@@ -5872,7 +5874,8 @@ function Elements:Toggle(opts)
 		local gear = New("TextButton", {
 			Size = UDim2.fromOffset(28, 28),
 			Text = "",
-			BackgroundColor3 = Theme.Group,
+			BackgroundColor3 = Theme.FieldHover,
+			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			LayoutOrder = 30,
@@ -5884,7 +5887,7 @@ function Elements:Toggle(opts)
 		gearIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 		gearIcon.Position = UDim2.fromScale(0.5, 0.5)
 		Library:Tag(gearIcon, { ImageColor3 = "TextDim" })
-		Library:Tag(gear, { BackgroundColor3 = "Group" })
+		Library:Tag(gear, { BackgroundColor3 = "FieldHover" })
 		local window = owner.Window
 		local panel = window:CreateFloating(256, false, owner.Float, 16)
 		local showGearSlider = opts.gear_to_island == true or opts.geartoisland == true or opts.GearToIsland == true
@@ -6152,7 +6155,8 @@ function Elements:Toggle(opts)
 				Enum.EasingStyle.Quint,
 				Enum.EasingDirection.Out
 			)
-			TweenTheme(gear, "BackgroundColor3", selected and "Accent" or (hovered and "FieldHover" or "Group"), info)
+			TweenTheme(gear, "BackgroundColor3", selected and "Accent" or "FieldHover", info)
+			Tween(gear, { BackgroundTransparency = (selected or hovered) and 0 or 1 }, info)
 			TweenTheme(gearIcon, "ImageColor3", selected and "Window" or (hovered and "TextBright" or "TextDim"), info)
 			Tween(gearCorner, { CornerRadius = UDim.new(0, selected and 9 or 14) }, info)
 		end
@@ -8284,7 +8288,7 @@ local function CreateSection(window, parent, title, order)
 			Text = "",
 			Parent = inner,
 		})
-		htitle = Label(header, title, Theme.TextBright, Theme.TextSize + 2, Theme.FontMedium)
+		htitle = Label(header, title, Theme.TextBright, Theme.TextSize + 4, Theme.FontMedium)
 		htitle.TextTruncate = Enum.TextTruncate.AtEnd
 		hchev = Chevron(header, Theme.TextDim)
 		hchev.AnchorPoint = Vector2.new(0, 0.5)
@@ -10575,13 +10579,26 @@ function Library:_atmosphere_color(field, state)
 	if field.color then
 		return state == "error" and Theme.Danger or field.color
 	end
-	const hue, sat = Theme.Accent:ToHSV()
 	const light = Theme.Window.G > 0.5
-	return Color3.fromHSV((hue + field.hue) % 1, math.min(1, sat * 1.2) * (light and field.sat or 0.95), light and 1 or 0.56)
+	local hue, sat = Theme.Accent:ToHSV()
+	const window_hue, window_sat = Theme.Window:ToHSV()
+	const highlight_hue, highlight_sat = Theme.Highlight:ToHSV()
+	const function distance(value)
+		const gap = math.abs(value - window_hue)
+		return math.min(gap, 1 - gap)
+	end
+	-- A glow close to the window's own hue stays clean instead of mixing to brown or gray.
+	if not light and window_sat > 0.25 and distance(highlight_hue) < distance(hue) then
+		hue, sat = highlight_hue, highlight_sat
+	end
+	if light then
+		return Color3.fromHSV((hue + field.hue) % 1, math.min(1, sat * 1.2) * field.sat, 1)
+	end
+	return Color3.fromHSV((hue + field.hue) % 1, math.min(0.8, sat * 2.1), 0.3 + 0.6 * math.min(1, sat * 3))
 end
 
 function Library:_atmosphere_edge()
-	const strength = Theme.Window.G > 0.5 and 1 or 0.5
+	const strength = Theme.Window.G > 0.5 and 1 or 0.62
 	local color = Theme.Window
 	for index, alpha in { 0.4, 0.22, 0.14, 0.04 } do
 		color = color:Lerp(self:_atmosphere_color(atmosphere_fields[index], "idle"), alpha * strength)
@@ -10645,7 +10662,7 @@ function Library:atmosphere(surface, radius)
 	function atmosphere:set(state, time)
 		self.state = state
 		const info = TweenInfo.new(Library.Animations.Enabled == false and 0 or time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		const strength = (Theme.Window.G > 0.5 and 1 or 0.5) * self.opacity
+		const strength = (Theme.Window.G > 0.5 and 1 or 0.62) * self.opacity
 		for index, frame in frames do
 			Tween(frame, {
 				BackgroundColor3 = Library:_atmosphere_color(atmosphere_fields[index], state),
@@ -11199,12 +11216,12 @@ function Library:Window(opts)
 	local titleList = List(title, 0, Enum.FillDirection.Horizontal)
 	titleList.VerticalAlignment = Enum.VerticalAlignment.Center
 
-	local titleName = Label(title, opts.Title or "layer", Theme.Accent, Theme.TextSize, Theme.FontMedium)
+	local titleName = Label(title, opts.Title or "layer", Theme.Accent, Theme.TextSize + 4, Theme.FontMedium)
 	Library:Tag(titleName, { TextColor3 = "Accent" })
 	titleName.LayoutOrder = 1
 	titleName.Size = UDim2.new(0, 0, 1, 0)
 	titleName.AutomaticSize = Enum.AutomaticSize.X
-	local titleSuffix = Label(title, opts.Suffix or ".app", Theme.Highlight, Theme.TextSize, Theme.FontMedium)
+	local titleSuffix = Label(title, opts.Suffix or ".app", Theme.Highlight, Theme.TextSize + 4, Theme.FontMedium)
 	Library:Tag(titleSuffix, { TextColor3 = "Highlight" })
 	titleSuffix.Size = UDim2.new(0, 0, 1, 0)
 	titleSuffix.AutomaticSize = Enum.AutomaticSize.X
