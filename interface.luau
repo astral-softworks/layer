@@ -8960,7 +8960,7 @@ function Window:Tab(name, icon)
 		icon.LayoutOrder = 1
 	end
 
-	local label = Label(row, title, Theme[idle_key], Theme.TextSize, Theme.FontMedium)
+	local label = Label(row, title, Theme[idle_key], Theme.TextSize, Theme.Font)
 	label.Size = side and UDim2.new(1, icon and -(icon.Size.X.Offset + rowList.Padding.Offset) or 0, 1, 0) or UDim2.new(0, 0, 1, 0)
 	label.AutomaticSize = (not side) and Enum.AutomaticSize.X or Enum.AutomaticSize.None
 	label.TextTruncate = Enum.TextTruncate.AtEnd
