@@ -10576,7 +10576,7 @@ function Window:build_pill_tabs(shell, grip)
 			full += base + text + tab_gap
 			small += base + tab_gap
 		end
-		compact = full + 20 * count > view
+		compact = full + 14 * count > view
 		self:move_tab_pill(self.ActiveTab and self.ActiveTab.Button, self.Visible and dock.Visible, true)
 	end
 	self.layout_pill = layout
@@ -11434,7 +11434,7 @@ function Library:Window(opts)
 			Parent = surface,
 		})
 		if tabStyle ~= "side" then
-			local lList = List(footerLeft, 10, Enum.FillDirection.Horizontal)
+			local lList = List(footerLeft, 6, Enum.FillDirection.Horizontal)
 			lList.VerticalAlignment = Enum.VerticalAlignment.Center
 		end
 	end
