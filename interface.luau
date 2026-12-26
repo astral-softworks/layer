@@ -4501,6 +4501,8 @@ end
 
 local button_slot_height, button_face_height, button_gap = 34, 32, 8
 
+local toggle_row_height, row_radius = 40, 14
+
 local function MakeButton(parent, opts, size, order)
 	local state = { Enabled = true }
 	local btn = New("TextButton", {
@@ -4521,7 +4523,7 @@ local function MakeButton(parent, opts, size, order)
 		Parent = btn,
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
-	Corner(face, 16)
+	Corner(face, button_face_height / 2)
 	const press = New("UIScale", { Parent = face })
 	local text =
 		Label(face, opts.Text or "button", (LabelColor(opts, Theme.TextBright)), Theme.TextSize, Theme.FontMedium)
@@ -4531,7 +4533,7 @@ local function MakeButton(parent, opts, size, order)
 	text.TextTruncate = Enum.TextTruncate.AtEnd
 	text.ZIndex = 3
 	Hover(btn, face, "Field", "FieldHover")
-	local ripple = ButtonRipple(face, 16)
+	local ripple = ButtonRipple(face, button_face_height / 2)
 	const function release()
 		Tween(press, { Scale = 1 }, EASE)
 	end
@@ -4628,13 +4630,12 @@ function Elements:Input(opts)
 		Parent = self.Container,
 	})
 	List(block, 6)
-	Pad(block, 2, 0, 2, 0)
 	if opts.Text then
 		local cap = Label(block, opts.Text, (LabelColor(opts, Theme.Text)))
 		cap.Size = UDim2.new(1, 0, 0, 18)
 	end
 	local field = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 32),
+		Size = UDim2.new(1, 0, 0, toggle_row_height),
 		BackgroundColor3 = Theme.Field,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -4642,11 +4643,11 @@ function Elements:Input(opts)
 		Parent = block,
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
-	Corner(field, 16)
+	Corner(field, row_radius)
 	local fStroke = Stroke(field, Theme.Border, 1, 1)
 	local box = New("TextBox", {
-		Size = UDim2.new(1, -24, 1, 0),
-		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.new(1, -28, 1, 0),
+		Position = UDim2.fromOffset(14, 0),
 		BackgroundTransparency = 1,
 		Text = opts.Default or "",
 		PlaceholderText = opts.Placeholder or "",
@@ -5298,14 +5299,13 @@ local function thumb_color_key(state)
 	return (state or Theme.Window.G > 0.5) and "Window" or "TextDim"
 end
 
-local toggle_row_height = 32
-local row_inset = 4
+local row_inset = 10
 
 local function fill_row(row, right)
 	row.BackgroundTransparency = 0
 	Library:Tag(row, { BackgroundColor3 = "Field" })
 	row.BackgroundColor3 = Theme.Field
-	Corner(row, toggle_row_height / 2)
+	Corner(row, row_radius)
 	Pad(row, 0, right, 0, row_inset)
 end
 local switch_width, switch_height = 40, 24
@@ -5315,7 +5315,7 @@ function Elements:Toggle(opts)
 	opts = opts or {}
 	local flag = FlagOf(opts, self)
 	local state = opts.Default == true
-	local label_inset = switch_width + 8
+	local label_inset = switch_width + 10
 
 	local row = New("Frame", {
 		Size = UDim2.new(1, 0, 0, toggle_row_height),
@@ -5323,7 +5323,7 @@ function Elements:Toggle(opts)
 		BorderSizePixel = 0,
 		Parent = self.Container,
 	})
-	fill_row(row, 2)
+	fill_row(row, 6)
 
 	local hit = New("TextButton", {
 		Position = UDim2.fromOffset(-row_inset, 0),
@@ -5448,7 +5448,7 @@ function Elements:Toggle(opts)
 				+ 2
 				+ hintSpace
 				+ (controls > 0 and controls + 10 or 0)
-				+ row_inset + 2
+				+ row_inset + 6
 				+ padding.PaddingLeft.Offset
 				+ padding.PaddingRight.Offset
 			minimum = math.ceil(minimum)
@@ -6375,12 +6375,9 @@ function Elements:Dropdown(opts)
 		Parent = self.Container,
 	})
 	List(block, 6)
-	if opts.Text then
-		Pad(block, 2, 0, 2, 0)
-	end
 
 	local shell = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 32),
+		Size = UDim2.new(1, 0, 0, toggle_row_height),
 		BackgroundColor3 = Theme.Field,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -6388,12 +6385,12 @@ function Elements:Dropdown(opts)
 		Parent = block,
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
-	Corner(shell, 16)
+	Corner(shell, row_radius)
 	local shellStroke = Stroke(shell, Theme.BorderSoft, 1, 1)
 	Library:Tag(shellStroke, { Color = "BorderSoft" })
 
 	local button = New("TextButton", {
-		Size = UDim2.new(1, 0, 0, 32),
+		Size = UDim2.new(1, 0, 0, toggle_row_height),
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Text = "",
@@ -6401,21 +6398,21 @@ function Elements:Dropdown(opts)
 		Parent = shell,
 	})
 	local value = Label(button, "", Theme.TextBright)
-	value.Position = UDim2.fromOffset(12, 0)
-	value.Size = UDim2.new(1, -42, 1, 0)
+	value.Position = UDim2.fromOffset(14, 0)
+	value.Size = UDim2.new(1, -48, 1, 0)
 	value.TextTruncate = Enum.TextTruncate.AtEnd
 	local caption
 	local caption_width = 0
 	if opts.Text then
 		value.TextXAlignment = Enum.TextXAlignment.Right
 		caption = Label(button, opts.Text, (LabelColor(opts, Theme.Text)))
-		caption.Position = UDim2.fromOffset(12, 0)
+		caption.Position = UDim2.fromOffset(14, 0)
 		caption.TextTruncate = Enum.TextTruncate.AtEnd
 	end
 	local arrow = New("Frame", {
 		Size = UDim2.fromOffset(20, 20),
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -7, 0.5, 0),
+		Position = UDim2.new(1, -9, 0.5, 0),
 		BackgroundTransparency = 1,
 		BackgroundColor3 = Theme.Group,
 		BorderSizePixel = 0,
@@ -6431,7 +6428,7 @@ function Elements:Dropdown(opts)
 		Name = "ClearMissingSelections",
 		Size = UDim2.fromOffset(20, 20),
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -30, 0, 16),
+		Position = UDim2.new(1, -32, 0, toggle_row_height / 2),
 		Text = "×",
 		TextColor3 = Theme.TextDim,
 		TextSize = Theme.TextSize,
@@ -6447,10 +6444,10 @@ function Elements:Dropdown(opts)
 
 	-- The name keeps up to 60% of the row, and the value gets the rest.
 	const function layout_value()
-		const trailing = clear_missing.Visible and 54 or 30
-		local left = 12
+		const trailing = clear_missing.Visible and 58 or 34
+		local left = 14
 		if caption then
-			const room = button.AbsoluteSize.X / GetFrameRenderScale(button) - 12 - trailing
+			const room = button.AbsoluteSize.X / GetFrameRenderScale(button) - 14 - trailing
 			const shown = math.min(caption_width, math.max(0, math.floor(room * 0.6)))
 			caption.Size = UDim2.new(0, shown, 1, 0)
 			left += shown + 12
@@ -6467,7 +6464,7 @@ function Elements:Dropdown(opts)
 	end
 
 	local panel = New("Frame", {
-		Position = UDim2.fromOffset(0, 32),
+		Position = UDim2.fromOffset(0, toggle_row_height),
 		Size = UDim2.new(1, 0, 0, 0),
 		BackgroundColor3 = Theme.Field,
 		BackgroundTransparency = 1,
@@ -6569,7 +6566,7 @@ function Elements:Dropdown(opts)
 	local arrowTween
 	local shellColorTween
 	local panelHeight = 0
-	local openHeight = 32
+	local openHeight = toggle_row_height
 	local resizeShell
 	local resizeTicket = 0
 	local openingRevealPending = false
@@ -6685,7 +6682,7 @@ function Elements:Dropdown(opts)
 		scroller.CanvasSize = UDim2.new(0, 0, 0, rowContentHeight)
 
 		panelHeight = rowsHeight + panelTopPadding + panelBottomPadding + searchSpace
-		openHeight = 32 + panelHeight
+		openHeight = toggle_row_height + panelHeight
 		panel.Size = UDim2.new(1, 0, 0, panelHeight)
 		return openHeight
 	end
@@ -6821,7 +6818,7 @@ function Elements:Dropdown(opts)
 			resettingSearch = false
 			applyFilter(false, true)
 			scroller.CanvasPosition = Vector2.zero
-			if shell.Size.Y.Offset <= 32 then
+			if shell.Size.Y.Offset <= toggle_row_height then
 				for _, row in rows do
 					SetVisual(row.Text, "TextTransparency", 1)
 					SetVisual(row.Check, "TextTransparency", 1)
@@ -6852,7 +6849,7 @@ function Elements:Dropdown(opts)
 				end
 			end
 			fadeOptions(1, immediate and 0 or 0.12)
-			resizeShell(32, info)
+			resizeShell(toggle_row_height, info)
 		end
 		return self
 	end
@@ -7163,10 +7160,14 @@ function Elements:Slider(opts)
 	local value = math.clamp(opts.Default or min, min, max)
 
 	local block = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 44),
-		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 60),
+		BackgroundColor3 = Theme.Field,
+		BorderSizePixel = 0,
 		Parent = self.Container,
+		ThemeTag = { BackgroundColor3 = "Field" },
 	})
+	Corner(block, row_radius)
+	Pad(block, 9, 14, 0, 14)
 
 	local head = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 22),
@@ -7182,19 +7183,17 @@ function Elements:Slider(opts)
 	local valueBox = New("TextBox", {
 		Size = UDim2.fromOffset(0, 22),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = Theme.Group,
 		BorderSizePixel = 0,
 		Text = "",
-		TextColor3 = Theme.Text,
 		TextSize = Theme.TextSize - 2,
 		Font = Theme.FontMedium,
 		PlaceholderColor3 = Theme.TextDim,
 		ClearTextOnFocus = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = head,
-		ThemeTag = { BackgroundColor3 = "Group", TextColor3 = "Text", PlaceholderColor3 = "TextDim" },
+		ThemeTag = { PlaceholderColor3 = "TextDim" },
 	})
-	Corner(valueBox, 11)
+	const outline = style_keybind_chip(valueBox, valueBox)
 	Pad(valueBox, 0, 7, 0, 7)
 
 	local valueLimit = New("UISizeConstraint", { MaxSize = Vector2.new(0, 22), Parent = valueBox })
@@ -7347,13 +7346,11 @@ function Elements:Slider(opts)
 
 	Track(valueBox.Focused:Connect(function()
 		valueBox.Text = tostring(math.floor(value * 10 ^ decimals + 0.5) / 10 ^ decimals)
-		TweenTheme(valueBox, "TextColor3", "TextBright", EASE_FAST)
-		TweenTheme(valueBox, "BackgroundColor3", "FieldHover", EASE_FAST)
+		Tween(outline, { Transparency = 0.2 }, EASE_FAST)
 	end))
 
 	Track(valueBox.FocusLost:Connect(function(entered)
-		TweenTheme(valueBox, "TextColor3", "Text", EASE_FAST)
-		TweenTheme(valueBox, "BackgroundColor3", "Group", EASE_FAST)
+		Tween(outline, { Transparency = 0.7 }, EASE_FAST)
 		if entered then
 			local num = tonumber(valueBox.Text)
 			if num then
@@ -7831,10 +7828,10 @@ function Elements:ColorPicker(opts)
 	if tonal then
 		Corner(row, 10)
 	else
-		fill_row(row, 8)
+		fill_row(row, 12)
 	end
 	local name = Label(row, opts.Text or "color", (LabelColor(opts, Theme.Text)))
-	name.Position = UDim2.fromOffset(tonal and 10 or 8, 0)
+	name.Position = UDim2.fromOffset(tonal and 10 or 4, 0)
 	name.Size = UDim2.new(1, tonal and -62 or -46, 1, 0)
 	name.TextWrapped = false
 	name.TextTruncate = Enum.TextTruncate.AtEnd
@@ -7864,10 +7861,10 @@ function Elements:Keybind(opts)
 		BackgroundTransparency = 1,
 		Parent = self.Container,
 	})
-	fill_row(row, 2)
+	fill_row(row, 6)
 	local name = Label(row, opts.Text or "keybind", (LabelColor(opts, Theme.Text)))
-	name.Position = UDim2.fromOffset(8, 0)
-	name.Size = UDim2.new(1, -96, 1, 0)
+	name.Position = UDim2.fromOffset(4, 0)
+	name.Size = UDim2.new(1, -92, 1, 0)
 	name.TextWrapped = false
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 
@@ -7926,7 +7923,7 @@ function Elements:Keybind(opts)
 			)
 			pillWidthTween:Play()
 		end
-		name.Size = UDim2.new(1, -(targetWidth + 16), 1, 0)
+		name.Size = UDim2.new(1, -(targetWidth + 12), 1, 0)
 		pl.Text = display
 	end
 
@@ -8211,7 +8208,7 @@ function Elements:Search(opts)
 	opts = opts or {}
 	local flag = opts.Flag or nil
 	local row = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 32),
+		Size = UDim2.new(1, 0, 0, toggle_row_height),
 		BackgroundTransparency = 1,
 		Parent = self.Container,
 	})
@@ -8223,11 +8220,11 @@ function Elements:Search(opts)
 		Parent = row,
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
-	Corner(field, 16)
+	Corner(field, row_radius)
 	local fStroke = Stroke(field, Theme.Border, 1, 1)
 	local box = New("TextBox", {
-		Size = UDim2.new(1, -20, 1, 0),
-		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -28, 1, 0),
+		Position = UDim2.fromOffset(14, 0),
 		BackgroundTransparency = 1,
 		Text = opts.Default or "",
 		PlaceholderText = opts.Placeholder or "",
@@ -8431,7 +8428,7 @@ local function CreateSection(window, parent, title, order)
 	})
 	List(content, 6)
 
-	Pad(content, 4, 0, 1, 0)
+	Pad(content, 8, 0, 1, 0)
 
 	local self = setmetatable(NewContainer(window, content), Section)
 	self.Frame = frame
@@ -19616,7 +19613,7 @@ function Library:PlayerMenu(opts)
 	detailMeta.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local detailRelationReveal = New("Frame", {
-		Size = UDim2.fromOffset(118, 118),
+		Size = UDim2.fromOffset(118, 126),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -10, 0, 12),
 		BackgroundTransparency = 1,
@@ -19645,7 +19642,7 @@ function Library:PlayerMenu(opts)
 		end,
 	})
 
-	detailRelationDropdown.Instance.Size = UDim2.new(1, -4, 0, 32)
+	detailRelationDropdown.Instance.Size = UDim2.new(1, -4, 0, toggle_row_height)
 	detailRelationDropdown.Instance.Position = UDim2.fromOffset(2, 2)
 
 	for _, descendant in detailRelationDropdown.Instance:GetDescendants() do
