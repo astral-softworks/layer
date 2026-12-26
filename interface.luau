@@ -6328,12 +6328,6 @@ function Elements:Dropdown(opts)
 		Pad(block, 2, 0, 2, 0)
 	end
 
-	local caption
-	if opts.Text then
-		caption = Label(block, opts.Text, (LabelColor(opts, Theme.Text)))
-		caption.Size = UDim2.new(1, 0, 0, 18)
-	end
-
 	local shell = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = Theme.Field,
@@ -6359,6 +6353,14 @@ function Elements:Dropdown(opts)
 	value.Position = UDim2.fromOffset(12, 0)
 	value.Size = UDim2.new(1, -42, 1, 0)
 	value.TextTruncate = Enum.TextTruncate.AtEnd
+	local caption
+	local caption_width = 0
+	if opts.Text then
+		value.TextXAlignment = Enum.TextXAlignment.Right
+		caption = Label(button, opts.Text, (LabelColor(opts, Theme.Text)))
+		caption.Position = UDim2.fromOffset(12, 0)
+		caption.TextTruncate = Enum.TextTruncate.AtEnd
+	end
 	local arrow = New("Frame", {
 		Size = UDim2.fromOffset(20, 20),
 		AnchorPoint = Vector2.new(1, 0.5),
@@ -6391,6 +6393,27 @@ function Elements:Dropdown(opts)
 		ThemeTag = { BackgroundColor3 = "Group", TextColor3 = "TextDim" },
 	})
 	Corner(clear_missing, 8)
+
+	-- The name keeps up to 60% of the row, and the value gets the rest.
+	const function layout_value()
+		const trailing = clear_missing.Visible and 54 or 30
+		local left = 12
+		if caption then
+			const room = button.AbsoluteSize.X / GetFrameRenderScale(button) - 12 - trailing
+			const shown = math.min(caption_width, math.max(0, math.floor(room * 0.6)))
+			caption.Size = UDim2.new(0, shown, 1, 0)
+			left += shown + 12
+		end
+		value.Position = UDim2.fromOffset(left, 0)
+		value.Size = UDim2.new(1, -left - trailing, 1, 0)
+	end
+	if caption then
+		Track(button:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout_value))
+		task.spawn(function()
+			caption_width = math.ceil(MeasureRenderedTextWidth(caption, caption.Text)) + 1
+			layout_value()
+		end)
+	end
 
 	local panel = New("Frame", {
 		Position = UDim2.fromOffset(0, 32),
@@ -6555,10 +6578,10 @@ function Elements:Dropdown(opts)
 		end
 		if clear_missing.Visible ~= missing then
 			clear_missing.Visible = missing
-			value.Size = UDim2.new(1, missing and -66 or -42, 1, 0)
+			layout_value()
 		end
 		local colorTags = opts.ValueColorTags
-		local valueKey = colorTags and colorTags[selected] or "TextBright"
+		local valueKey = colorTags and colorTags[selected] or (string.lower(valueText) == "none" and "TextDim" or "TextBright")
 		Library:Tag(value, { TextColor3 = valueKey })
 		Tween(value, { TextColor3 = Theme[valueKey] }, EASE_FAST)
 		local pickedStrings
