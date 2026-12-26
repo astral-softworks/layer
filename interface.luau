@@ -4527,8 +4527,7 @@ local function MakeButton(parent, opts, size, order)
 		Parent = btn,
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
-	Corner(face, button_face_height / 2)
-	const press = New("UIScale", { Parent = face })
+	const corner = Corner(face, button_face_height / 2)
 	local text =
 		Label(face, opts.Text or "button", (LabelColor(opts, Theme.TextBright)), Theme.TextSize, Theme.FontMedium)
 	text.Size = UDim2.new(1, -12, 1, 0)
@@ -4537,18 +4536,15 @@ local function MakeButton(parent, opts, size, order)
 	text.TextTruncate = Enum.TextTruncate.AtEnd
 	text.ZIndex = 3
 	Hover(btn, face, "Field", "FieldHover")
-	local ripple = ButtonRipple(face, button_face_height / 2)
 	const function release()
-		if press.Scale ~= 1 then
-			SpringTween(press, { Scale = 1 }, 0.45, 0.5, 420)
+		if corner.CornerRadius.Offset ~= button_face_height / 2 then
+			Tween(corner, { CornerRadius = UDim.new(0, button_face_height / 2) }, TweenInfo.new(0.32))
 		end
 	end
 	Track(btn.InputBegan:Connect(function(input)
-		if state.Enabled then
-			ripple(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				Tween(press, { Scale = 0.95 }, TweenInfo.new(0.12))
-			end
+		const pressed = input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+		if state.Enabled and pressed then
+			Tween(corner, { CornerRadius = UDim.new(0, 8) }, TweenInfo.new(0.14))
 		end
 	end))
 	Track(btn.InputEnded:Connect(release))
