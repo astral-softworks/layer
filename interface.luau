@@ -4302,7 +4302,7 @@ local function subpixel_capsule(frame, handle, sidebar)
 		) - Vector2.new(size.X * frame.AnchorPoint.X, size.Y * frame.AnchorPoint.Y)
 		if handle then
 			const bounds = size * (64 / 56)
-			const resolution = math.clamp(math.round(bounds.Y * 1.5), 24, 128)
+			const resolution = math.clamp(math.round(bounds.Y * 1.5 / 16) * 16, 32, 128)
 			const texture = get_round_content(resolution)
 			if texture then
 				cell = resolution
@@ -4724,6 +4724,18 @@ local function MeasureRenderedTextWidth(label, value, richText)
 		label.Font == Enum.Font.Unknown and Theme.Font or label.Font,
 		Vector2.new(10000, math.max(22, label.TextSize + 4))
 	).X
+end
+
+-- GetTextSize only knows the built-in font, so scale its result to the loaded one.
+local text_ratio = 1.1
+task.spawn(function()
+	const sample = "Instant kill, menu key, 0123456789 fps"
+	const builtin = TextService:GetTextSize(sample, 16, Theme.FontMedium, Vector2.new(10000, 100)).X
+	const width = MeasureRenderedTextWidth({ FontFace = Library.FontMediumFace, TextSize = 16, Font = Theme.FontMedium }, sample)
+	text_ratio = math.max(1, width / math.max(1, builtin)) * 1.04
+end)
+local function estimate_text_width(text, size)
+	return TextService:GetTextSize(text, size, Theme.FontMedium, Vector2.new(10000, 100)).X * text_ratio
 end
 
 local function MeasureTooltipTextWidth(label, text, maxWidth)
@@ -5451,13 +5463,19 @@ function Elements:Toggle(opts)
 		if paintedState ~= state then
 			const animated = paintedState ~= nil and info.Time > 0 and Library.Animations.Enabled ~= false
 			local x = state and 1 - thumbInsetScale or thumbInsetScale
-			Tween(fill, { Position = UDim2.fromScale(x, 0.5) }, {
-				Time = animated and 0.29 or 0,
-				ProgressCurve = function(t)
-					local remaining = 1 - t
-					return 1 + remaining ^ 2 * (2 - 3 * remaining)
-				end,
-			})
+			const goal = { Position = UDim2.fromScale(x, 0.5) }
+			const spr = animated and Library:_GetSpr()
+			if spr then
+				-- The spring keeps its speed when the switch is flipped back mid-way.
+				spr.target(fill, 0.66, 3.6, goal)
+			elseif animated then
+				SpringTween(fill, goal, 0.36, 0.66, 510)
+			else
+				if Library.Addons.Spr then
+					Library.Addons.Spr.stop(fill, "Position")
+				end
+				fill.Position = goal.Position
+			end
 			paintedState = state
 		end
 	end
@@ -7172,6 +7190,17 @@ function Elements:Slider(opts)
 	})
 	Corner(knob, 8).CornerRadius = UDim.new(0.5, 0)
 	subpixel_capsule(knob, true)
+	-- A solid core keeps the knob visible while its texture is still loading.
+	const core = New("Frame", {
+		Size = UDim2.new(1, -4, 1, -4),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+		Parent = knob,
+		ThemeTag = { BackgroundColor3 = "Accent" },
+	})
+	Corner(core, 8).CornerRadius = UDim.new(0.5, 0)
 
 	local hit = New("TextButton", {
 		Size = UDim2.new(1, 0, 0, 22),
@@ -10267,22 +10296,22 @@ function Window:build_pill_tabs(shell, grip)
 		control.BackgroundTransparency = surface_alpha(0.14)
 		control.BorderSizePixel = 0
 		Library:Tag(control, { BackgroundColor3 = "Section" })
-		Corner(control, 18)
+		Corner(control, 23)
 		Library:Tag(Stroke(control, Theme.Border, 1, 0.65), { Color = "Border" })
 		Shadow(control, nil, 0.62, 16, nil, UDim2.fromOffset(0, 4))
 	end
 
 	style_control(grip)
-	grip.Size = UDim2.fromOffset(36, 36)
+	grip.Size = UDim2.fromOffset(46, 46)
 	grip.AnchorPoint = Vector2.new(1, 0.5)
 	grip.ClipsDescendants = false
 	const tools = self.FooterLeft and self.FooterLeft:FindFirstChildOfClass("UIListLayout")
 	if tools then
 		style_control(self.FooterLeft)
-		Pad(self.FooterLeft, 0, 12, 0, 12)
-		self.FooterLeft.Size = UDim2.fromOffset(0, 36)
+		Pad(self.FooterLeft, 0, 16, 0, 16)
+		self.FooterLeft.Size = UDim2.fromOffset(0, 46)
 		self.FooterLeft.AnchorPoint = Vector2.new(0, 0.5)
-		self.Footer.Size = UDim2.new(1, -80, 0, 36)
+		self.Footer.Size = UDim2.new(1, -90, 0, 46)
 		self.Footer.AnchorPoint = Vector2.new(0, 0.5)
 	end
 
@@ -10454,29 +10483,29 @@ function Window:build_pill_tabs(shell, grip)
 	const function layout()
 		const scale = math.max(self.Scale.Scale, 0.05)
 		const frame_width = math.round(self.surface.AbsoluteSize.X / scale)
-		local left, right = 0, 52
+		local left, right = 0, 62
 		if actions then
 			const tool_width = tools.AbsoluteContentSize.X
 			self.FooterLeft.Visible = tool_width > 0
 			if tool_width > 0 then
-				left = 40 + math.ceil(tool_width / scale)
+				left = 48 + math.ceil(tool_width / scale)
 			end
 			if actions.AbsoluteContentSize.X > 0 then
-				right = 64 + math.ceil(actions.AbsoluteContentSize.X / scale)
+				right = 74 + math.ceil(actions.AbsoluteContentSize.X / scale)
 			end
 		end
 		const stacked = actions and frame_width - left - right < 224
-		const center = stacked and -20 or -35
+		const center = stacked and -31 or -35
 		grip.Position = UDim2.new(1, -16, 1, center)
 		if actions then
 			self.Footer.Position = UDim2.new(0, 16, 1, center)
 			self.FooterLeft.Position = self.Footer.Position
-			shell.Size = UDim2.new(1, -28, 1, stacked and -165 or -125)
+			shell.Size = UDim2.new(1, -28, 1, stacked and -175 or -125)
 		end
 		if stacked then
 			left, right = 0, 0
 		end
-		dock.Position = UDim2.new(0.5, math.round((left - right) / 2), 1, stacked and -52 or -12)
+		dock.Position = UDim2.new(0.5, math.round((left - right) / 2), 1, stacked and -62 or -12)
 		view = math.max(0, frame_width - left - right - 38)
 
 		const count = #self.Tabs
@@ -14668,7 +14697,7 @@ function Library:CreateHotkeyPanel(opts)
 	return panel
 end
 
-function Library:RefreshHotkeys()
+local function refresh_hotkeys(self)
 	local gui = self.HotkeyGui
 	local panel = self.HotkeyPanel
 	if self.Destroyed or self.LoadingConfig or not gui or not panel then
@@ -14755,8 +14784,10 @@ function Library:RefreshHotkeys()
 
 	local width = self.HotkeyPanelMinWidth or hotkey_min_width
 	local titleSize, keySize, modeSize = Theme.TextSize, Theme.TextSize - 1, Theme.TextSize - 2
-	local bounds = Vector2.new(10000, hotkey_row_height)
-	local measureFont = Theme.FontMedium
+	local measureFont = self.FontMediumFace
+	local function measure(text, text_size)
+		return math.ceil(MeasureRenderedTextWidth({ FontFace = measureFont, TextSize = text_size, Font = Theme.FontMedium }, text))
+	end
 	for _, entry in entries do
 		local record = records[entry.Getter]
 		if record and record.MeasureFont == measureFont and record.Title.TextSize == titleSize
@@ -14765,14 +14796,15 @@ function Library:RefreshHotkeys()
 			entry.unchanged = true
 			entry.CapWidth, entry.TitleWidth, entry.ModeWidth = record.CapWidth, record.TitleWidth, record.ModeWidth
 		else
-			local keyWidth = TextService:GetTextSize(entry.Key, keySize, measureFont, bounds).X
-			entry.CapWidth = math.max(28, math.ceil(keyWidth) + 14)
-			entry.TitleWidth = math.ceil(TextService:GetTextSize(entry.Title, titleSize, measureFont, bounds).X) + 3
-			entry.ModeWidth = entry.Mode ~= ""
-				and math.ceil(TextService:GetTextSize(entry.Mode, modeSize, measureFont, bounds).X) + 3 or 0
+			entry.CapWidth = math.max(28, measure(entry.Key, keySize) + 16)
+			entry.TitleWidth = measure(entry.Title, titleSize) + 3
+			entry.ModeWidth = entry.Mode ~= "" and measure(entry.Mode, modeSize) + 3 or 0
 		end
 		local modeSpace = entry.ModeWidth > 0 and entry.ModeWidth + hotkey_mode_gap or 0
 		width = math.max(width, 2 * hotkey_side_padding + entry.TitleWidth + modeSpace + hotkey_key_gap + entry.CapWidth + 8)
+	end
+	if self.Destroyed or self.HotkeyRefreshSignature ~= signature then
+		return
 	end
 	width = math.min(width, maxWidth)
 
@@ -14972,6 +15004,11 @@ function Library:RefreshHotkeys()
 		panel.Visible = true
 		SetGroupTransparency((self.HotkeyFadeGroup or panel), 0)
 	end
+end
+
+-- Measuring a new label can yield, which must not hold up the toggle that asked for it.
+function Library:RefreshHotkeys()
+	task.spawn(refresh_hotkeys, self)
 end
 
 function Library:SetHotkeysVisible(state)
@@ -16841,8 +16878,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 	end
 
 	local stateKey = enabled and "Accent" or "TextDim"
-	local bounds = Vector2.new(2048, watermarkHeight)
-	local labelWidth = math.ceil(TextService:GetTextSize(title, activity.Name.TextSize, Theme.FontMedium, bounds).X)
+	local labelWidth = math.ceil(estimate_text_width(title, activity.Name.TextSize))
 	local panelWidth, panelHeight
 
 	local function measure()
@@ -16865,7 +16901,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		local amountWidth = 0
 		if has_amount then
 			const amount_size = Theme.TextSize - (has_toggle and 2 or 1)
-			local measured = TextService:GetTextSize(amountText, amount_size, Theme.FontMedium, bounds).X
+			local measured = estimate_text_width(amountText, amount_size)
 			amountWidth = math.clamp(math.ceil(measured) + 2, 24, phase and 320 or has_toggle and 132 or 82)
 		end
 		local trailingWidth = phase and 0 or hasMeter and amountWidth + 12 or 60
@@ -17199,7 +17235,6 @@ function Library:RefreshWatermark()
 	local brand = name == "layer.app" and "layer" or name
 	local brandLabel = self.WatermarkBrand
 	local maxWidth = getWatermarkMaxWidth(self)
-	local bounds = Vector2.new(2048, watermarkHeight)
 	local styledBrand = brand:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
 	if brand:sub(-4) == ".app" then
 		local highlight = ToHex(Theme.Highlight):sub(1, 7)
@@ -17269,7 +17304,7 @@ function Library:RefreshWatermark()
 			self.stats_size = statsText.TextSize
 			self.stats_font = Theme.FontMedium
 			self.WatermarkStatsSample = sample
-			self.WatermarkStatsWidth = math.ceil(TextService:GetTextSize(sample, statsText.TextSize, Theme.FontMedium, bounds).X) + 28
+			self.WatermarkStatsWidth = math.ceil(estimate_text_width(sample, statsText.TextSize)) + 28
 		end
 		stats.Size = placeWatermarkStats(self, stats, math.max(92, self.WatermarkStatsWidth))
 	end
