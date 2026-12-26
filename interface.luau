@@ -557,7 +557,7 @@ do
 		const ok, err = pcall(function()
 			const faces = {}
 			for _, font in { { "Regular", 400, 138408 }, { "Medium", 500, 138688 } } do
-				const name = "GoogleSans-" .. font[1] .. ".ttf"
+				const name = "GoogleSansText-" .. font[1] .. ".ttf"
 				const file = LayerWorkspacePath(name)
 				if not isfile(file) then
 					const bytes = game:HttpGet(Library.BaseUrl .. "fonts/" .. name)
@@ -566,7 +566,7 @@ do
 				end
 				table.insert(faces, { name = font[1], weight = font[2], style = "normal", assetId = asset(file) })
 			end
-			const family = LayerWorkspacePath("GoogleSans.font")
+			const family = LayerWorkspacePath("GoogleSansText.font")
 			writefile(family, HttpService:JSONEncode({ name = "Google Sans", faces = faces }))
 			const id = asset(family)
 			Library.FontRegularFace = Font.new(id, Enum.FontWeight.Regular, Enum.FontStyle.Normal)
@@ -4119,9 +4119,9 @@ function Elements:Paragraph(opts)
 		Parent = self.Container,
 		ThemeTag = { BackgroundColor3 = "Group" },
 	})
-	Corner(card, 5)
-	local stroke = Stroke(card, styled and accent or Theme.GroupBorder, 1, styled and 0.55 or 0)
-	Pad(card, 9, 11)
+	Corner(card, 14)
+	local stroke = Stroke(card, styled and accent or Theme.GroupBorder, 1, styled and 0.55 or 1)
+	Pad(card, 10, 12)
 
 	local inner = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
@@ -4148,7 +4148,7 @@ function Elements:Paragraph(opts)
 
 	local body
 	if opts.Content then
-		body = Label(inner, opts.Content, opts.ContentColor or Theme.TextDim, opts.TextSize or (Theme.TextSize - 4))
+		body = Label(inner, opts.Content, opts.ContentColor or Theme.TextDim, opts.TextSize or (Theme.TextSize - 2))
 		body.Size = UDim2.new(1, 0, 0, 0)
 		body.AutomaticSize = Enum.AutomaticSize.Y
 		body.TextWrapped = true
@@ -4172,6 +4172,7 @@ function Elements:Paragraph(opts)
 				icon.ImageColor3 = c
 			end
 			stroke.Color = c
+			stroke.Transparency = 0.55
 		end
 	end
 	return api
@@ -4468,7 +4469,7 @@ local function ButtonRipple(face, radiusOffset)
 	end
 end
 
-local button_slot_height, button_face_height, button_gap = 38, 32, 8
+local button_slot_height, button_face_height, button_gap = 34, 32, 8
 
 local function MakeButton(parent, opts, size, order)
 	local state = { Enabled = true }
@@ -4600,7 +4601,7 @@ function Elements:Input(opts)
 	Pad(block, 2, 0, 2, 0)
 	if opts.Text then
 		local cap = Label(block, opts.Text, (LabelColor(opts, Theme.Text)))
-		cap.Size = UDim2.new(1, 0, 0, 15)
+		cap.Size = UDim2.new(1, 0, 0, 18)
 	end
 	local field = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 32),
@@ -4612,7 +4613,7 @@ function Elements:Input(opts)
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
 	Corner(field, 16)
-	local fStroke = Stroke(field, Theme.Border, 1, 0.5)
+	local fStroke = Stroke(field, Theme.Border, 1, 1)
 	local box = New("TextBox", {
 		Size = UDim2.new(1, -24, 1, 0),
 		Position = UDim2.fromOffset(12, 0),
@@ -4647,7 +4648,7 @@ function Elements:Input(opts)
 		Tween(fStroke, { Color = Theme.Accent, Transparency = 0.3 }, EASE_FAST)
 	end))
 	Track(box.FocusLost:Connect(function(enter)
-		Tween(fStroke, { Color = Theme.Border, Transparency = 0.5 }, EASE_FAST)
+		Tween(fStroke, { Color = Theme.Border, Transparency = 1 }, EASE_FAST)
 		if flag then
 			Library.Flags[flag] = box.Text
 			Library:MarkDirty(flag)
@@ -5133,7 +5134,7 @@ local function BindBadgeMotion(button, label, isListening, isEnabled)
 		colorTween = Tween(button, { BackgroundColor3 = fill }, info)
 		outlineTween = Tween(outline, {
 			Color = active and Theme.Accent or (hovered and enabled and hover:Lerp(border, 0.8) or border),
-			Transparency = active and 0.45 or 0.75,
+			Transparency = active and 0.45 or 1,
 		}, info)
 	end
 	Track(button.MouseEnter:Connect(function()
@@ -5338,7 +5339,7 @@ function Elements:Toggle(opts)
 	end
 
 	local labelColor, customLabel = LabelColor(opts, Theme.Text)
-	local text = Label(row, opts.Text or "toggle", labelColor, Theme.TextSize, Theme.FontMedium)
+	local text = Label(row, opts.Text or "toggle", labelColor, Theme.TextSize, Theme.Font)
 	text.Position = UDim2.fromOffset(label_inset, 0)
 	text.Size = UDim2.new(1, -label_inset, 1, 0)
 
@@ -5922,19 +5923,11 @@ function Elements:Toggle(opts)
 		})
 		local title =
 			Label(header, tostring(opts.Text or "options"), Theme.TextBright, Theme.TextSize, Theme.FontMedium)
-		title.Size = UDim2.new(1, 0, 1, -4)
+		title.Position = UDim2.fromOffset(4, 0)
+		title.Size = UDim2.new(1, -8, 1, 0)
 		title.RichText = false
 		title.TextTruncate = Enum.TextTruncate.AtEnd
 		Library:Tag(title, { TextColor3 = "TextBright" })
-
-		New("Frame", {
-			Size = UDim2.new(1, 0, 0, 1),
-			Position = UDim2.new(0, 0, 1, -1),
-			BackgroundColor3 = Theme.BorderSoft,
-			BorderSizePixel = 0,
-			Parent = header,
-			ThemeTag = { BackgroundColor3 = "BorderSoft" },
-		})
 
 		const body = New("Frame", {
 			Size = UDim2.new(1, 0, 0, 0),
@@ -6306,7 +6299,7 @@ function Elements:Dropdown(opts)
 	local caption
 	if opts.Text then
 		caption = Label(block, opts.Text, (LabelColor(opts, Theme.Text)))
-		caption.Size = UDim2.new(1, 0, 0, 15)
+		caption.Size = UDim2.new(1, 0, 0, 18)
 	end
 
 	local shell = New("Frame", {
@@ -6319,7 +6312,7 @@ function Elements:Dropdown(opts)
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
 	Corner(shell, 16)
-	local shellStroke = Stroke(shell, Theme.BorderSoft, 1, 0.25)
+	local shellStroke = Stroke(shell, Theme.BorderSoft, 1, 1)
 	Library:Tag(shellStroke, { Color = "BorderSoft" })
 
 	local button = New("TextButton", {
@@ -7064,7 +7057,7 @@ function Elements:Slider(opts)
 	local value = math.clamp(opts.Default or min, min, max)
 
 	local block = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 50),
+		Size = UDim2.new(1, 0, 0, 44),
 		BackgroundTransparency = 1,
 		Parent = self.Container,
 	})
@@ -7138,8 +7131,8 @@ function Elements:Slider(opts)
 	local valueLabel = valueBox
 
 	local track = New("Frame", {
-		Size = UDim2.new(1, -16, 0, 6),
-		Position = UDim2.fromOffset(8, 33),
+		Size = UDim2.new(1, 0, 0, 6),
+		Position = UDim2.fromOffset(0, 31),
 		BackgroundTransparency = 1,
 		Parent = block,
 	})
@@ -7181,7 +7174,7 @@ function Elements:Slider(opts)
 	subpixel_capsule(knob, true)
 
 	local hit = New("TextButton", {
-		Size = UDim2.new(1, 0, 0, 28),
+		Size = UDim2.new(1, 0, 0, 22),
 		Position = UDim2.fromOffset(0, 22),
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
@@ -7212,7 +7205,10 @@ function Elements:Slider(opts)
 
 	local function render(v, animate)
 		local alpha = (max - min) == 0 and 0 or math.clamp((v - min) / (max - min), 0, 1)
-		local knobPosition, fillSize, railSize = UDim2.fromScale(alpha, 0.5), UDim2.fromScale(alpha, 1), UDim2.fromScale(1 - alpha, 1)
+		-- The knob stops half its width from each end so it stays level with the other controls.
+		local offset = 8 - 16 * alpha
+		local knobPosition = UDim2.new(alpha, offset, 0.5, 0)
+		local fillSize, railSize = UDim2.new(alpha, offset, 1, 0), UDim2.new(1 - alpha, -offset, 1, 0)
 		for _, tween in trackTweens do
 			tween:Cancel()
 		end
@@ -7286,7 +7282,8 @@ function Elements:Slider(opts)
 	end
 
 	local function fromX(x)
-		local alpha = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+		local inset = 8 * GetFrameOffsetScale(track)
+		local alpha = math.clamp((x - track.AbsolutePosition.X - inset) / math.max(track.AbsoluteSize.X - inset * 2, 1), 0, 1)
 		api:Set(min + (max - min) * alpha)
 	end
 
@@ -7707,7 +7704,7 @@ function Elements:ColorPicker(opts)
 	opts = opts or {}
 	local tonal = opts.Tonal == true
 	local row = New("Frame", {
-		Size = UDim2.new(1, 0, 0, tonal and 30 or 22),
+		Size = UDim2.new(1, 0, 0, tonal and 30 or toggle_row_height),
 		BackgroundColor3 = Theme.Group,
 		BackgroundTransparency = tonal and 0 or 1,
 		BorderSizePixel = 0,
@@ -7744,18 +7741,11 @@ function Elements:Keybind(opts)
 	local flag = FlagOf(opts, self)
 	local key = NormalizeKeybindKey(opts.Default)
 	local row = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 34),
+		Size = UDim2.new(1, 0, 0, toggle_row_height),
 		BackgroundTransparency = 1,
 		Parent = self.Container,
 	})
 	local name = Label(row, opts.Text or "keybind", (LabelColor(opts, Theme.Text)))
-	name.TextSize = Theme.TextSize
-	name.Font = Theme.FontMedium
-	if Library.FontMediumFace then
-		pcall(function()
-			name.FontFace = Library.FontMediumFace
-		end)
-	end
 	name.Size = UDim2.new(1, -88, 1, 0)
 	name.TextWrapped = false
 	name.TextTruncate = Enum.TextTruncate.AtEnd
@@ -8113,7 +8103,7 @@ function Elements:Search(opts)
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
 	Corner(field, 16)
-	local fStroke = Stroke(field, Theme.Border, 1, 0.5)
+	local fStroke = Stroke(field, Theme.Border, 1, 1)
 	local box = New("TextBox", {
 		Size = UDim2.new(1, -20, 1, 0),
 		Position = UDim2.fromOffset(10, 0),
@@ -8139,7 +8129,7 @@ function Elements:Search(opts)
 		Tween(fStroke, { Color = Theme.Accent, Transparency = 0.3 }, EASE_FAST)
 	end))
 	Track(box.FocusLost:Connect(function(enter)
-		Tween(fStroke, { Color = Theme.Border, Transparency = 0.5 }, EASE_FAST)
+		Tween(fStroke, { Color = Theme.Border, Transparency = 1 }, EASE_FAST)
 		Library:SafeCallback(opts.Text or "input", opts.Callback, box.Text, enter)
 	end))
 	if opts.Live then
@@ -8199,7 +8189,7 @@ local function CreateSection(window, parent, title, order)
 		BackgroundTransparency = 1,
 		Parent = frame,
 	})
-	Pad(inner, borderTitle and 18 or 11, 13, 12, 13)
+	Pad(inner, borderTitle and 18 or 12, 16, 14, 16)
 	local frameList = List(inner, 0)
 
 	local header, htitle, hchev
@@ -8318,9 +8308,9 @@ local function CreateSection(window, parent, title, order)
 		BackgroundTransparency = 1,
 		Parent = body,
 	})
-	List(content, 5)
+	List(content, 6)
 
-	Pad(content, 5, 0, 1, 0)
+	Pad(content, 4, 0, 1, 0)
 
 	local self = setmetatable(NewContainer(window, content), Section)
 	self.Frame = frame
@@ -9702,14 +9692,14 @@ function Window:Modal(opts)
 		Parent = card,
 	})
 	local heading = Label(header, opts.Title or "panel", Theme.TextBright, Theme.TextSize + 2, Theme.FontMedium)
-	heading.Position = UDim2.fromOffset(18, 3)
+	heading.Position = UDim2.fromOffset(16, 3)
 	heading.Size = UDim2.new(1, -48, 1, 0)
 	heading.ZIndex = 210
 
 	local close = New("TextButton", {
 		Size = UDim2.fromOffset(20, 20),
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.5, 3),
+		Position = UDim2.new(1, -16, 0.5, 3),
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Text = "",
@@ -9897,9 +9887,9 @@ function Window:Confirm(opts)
 	end
 
 	local footer = New("Frame", {
-		Size = UDim2.new(1, -24, 0, 38),
+		Size = UDim2.new(1, -32, 0, 34),
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -12),
+		Position = UDim2.new(0, 16, 1, -15),
 		BackgroundTransparency = 1,
 		ZIndex = modal.Frame.ZIndex,
 		Parent = modal.Frame,
@@ -11151,7 +11141,7 @@ function Library:Window(opts)
 	local scale = New("UIScale", { Parent = main })
 
 	local topBar = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 46),
+		Size = UDim2.new(1, 0, 0, 58),
 		BackgroundColor3 = Theme.TopBar,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -11162,7 +11152,7 @@ function Library:Window(opts)
 	Corner(topBar, 28)
 	local title = New("Frame", {
 		Size = UDim2.new(0, 0, 1, 0),
-		Position = UDim2.fromOffset(16, 0),
+		Position = UDim2.fromOffset(20, 0),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		Parent = topBar,
@@ -11200,7 +11190,7 @@ function Library:Window(opts)
 
 	local sidebar, sync_sidebar
 	if tabStyle == "side" then
-		title.Position = UDim2.fromOffset(24, 0)
+		title.Position = UDim2.fromOffset(28, 0)
 		sidebar = New("Frame", {
 			BackgroundColor3 = Theme.Section,
 			BackgroundTransparency = surface_alpha(0.34),
@@ -11287,7 +11277,7 @@ function Library:Window(opts)
 
 		layoutTabs = function()
 			const s = math.max(scale.Scale, 0.05)
-			const x = 16 + math.floor(title.AbsoluteSize.X / s + 0.5) + 16
+			const x = 20 + math.floor(title.AbsoluteSize.X / s + 0.5) + 16
 			const width = math.ceil(tabBar.AbsoluteSize.X / s)
 			track.Position = UDim2.new(0, x, 0.5, 0)
 			track.Size = UDim2.new(1, -(x + 14), 0, 32)
@@ -11313,8 +11303,8 @@ function Library:Window(opts)
 	})
 	Corner(shell, 16)
 
-	-- Offset the page inset so the first section starts level with the sidebar.
-	local bodyTop = tabStyle ~= "top" and (Library.SectionTitleStyle == "border" and -12 or -6) or 0
+	-- Offset the page inset so the first section starts right under the header.
+	local bodyTop = Library.SectionTitleStyle == "border" and -12 or -6
 	local body = New("Frame", {
 		Size = UDim2.new(1, 0, 1, -(bodyTop + 8)),
 		Position = UDim2.fromOffset(0, bodyTop),
@@ -11327,7 +11317,7 @@ function Library:Window(opts)
 	if footerHeight > 0 then
 		footer = New("Frame", {
 			Size = UDim2.new(1, -46, 0, footerHeight - 1),
-			Position = UDim2.new(0, 16, 1, -(footerHeight - 1)),
+			Position = UDim2.new(0, 20, 1, -(footerHeight + 8)),
 			BackgroundTransparency = 1,
 			Parent = surface,
 		})
@@ -11338,7 +11328,7 @@ function Library:Window(opts)
 		footerLeft = New("Frame", {
 			Size = UDim2.new(0, 0, 0, footerHeight - 1),
 			AutomaticSize = Enum.AutomaticSize.X,
-			Position = UDim2.new(0, 16, 1, -(footerHeight - 1)),
+			Position = UDim2.new(0, 20, 1, -(footerHeight + 8)),
 			BackgroundTransparency = 1,
 			ZIndex = 265,
 			Parent = surface,
@@ -11430,10 +11420,10 @@ function Library:Window(opts)
 			const collapsed = window.SidebarCollapsed
 			const width = (collapsed and COMPACT_TAB_WIDTH or tabWidth) + 12
 			-- A long title or the compact strip keeps the panel below the header.
-			const title_end = 16 + title.AbsoluteSize.X / math.max(scale.Scale, 0.05)
+			const title_end = 20 + title.AbsoluteSize.X / math.max(scale.Scale, 0.05)
 			const top = (collapsed or title_end > width) and 50 or 8
 			const goal = { Position = UDim2.fromOffset(8, top), Size = UDim2.new(0, width, 1, -(top + 8)) }
-			const left = { Position = UDim2.new(0, collapsed and 14 or 24, 1, -(footerHeight - 1)) }
+			const left = { Position = UDim2.new(0, collapsed and 14 or 28, 1, -(footerHeight + 8)) }
 			if info then
 				Tween(sidebar, goal, info)
 			else
@@ -18813,8 +18803,8 @@ function Library:PlayerMenu(opts)
 	local playerRowHeight = playerRowLineHeight * 2 + 11
 	local heading = Label(topBar, opts.Title or "players", Theme.Accent, playerTextSize, Theme.FontMedium)
 	Library:Tag(heading, { TextColor3 = "Accent" })
-	heading.Position = UDim2.fromOffset(14, 0)
-	heading.Size = UDim2.new(1, -156, 1, 0)
+	heading.Position = UDim2.fromOffset(16, 0)
+	heading.Size = UDim2.new(1, -158, 1, 0)
 
 	local countLabel = Label(topBar, "0 players", Theme.Highlight, math.max(Theme.TextSize - 3, 12) + 1)
 	Library:Tag(countLabel, { TextColor3 = "Highlight" })
@@ -18904,8 +18894,8 @@ function Library:PlayerMenu(opts)
 	local detailActionY = detailToggleY + detailToggleHeight + 8
 	local detailHeight = detailActionY + 44
 	local detailPanel = New("Frame", {
-		Size = UDim2.new(1, -20, 0, 0),
-		Position = UDim2.new(0, 10, 1, -2),
+		Size = UDim2.new(1, -24, 0, 0),
+		Position = UDim2.new(0, 12, 1, -2),
 		AnchorPoint = Vector2.new(0, 1),
 		BackgroundColor3 = Theme.Section,
 		BackgroundTransparency = 1,
@@ -20528,7 +20518,7 @@ function Library:PlayerMenu(opts)
 
 	local listSizeTween, listTargetSize
 	local detailTargetVisible = false
-	local detailRest = UDim2.new(0, 10, 1, -10)
+	local detailRest = UDim2.new(0, 12, 1, -12)
 	local detailGroups = {
 		detailIdentity, detailRelationReveal, detailTogglesReveal,
 		gotoReveal, bringReveal, copyReveal, copyIdReveal,
@@ -20574,7 +20564,7 @@ function Library:PlayerMenu(opts)
 				detailPanel.Visible = true
 			end
 
-			detailPanel.Size = UDim2.new(1, -20, 0, detailHeight)
+			detailPanel.Size = UDim2.new(1, -24, 0, detailHeight)
 			detailPanel.Interactable = hasSelection
 			detailRelationReveal.Position = UDim2.new(1, -10, 0, 12)
 			detailTogglesReveal.Position = UDim2.fromOffset(detailContentX, detailToggleY)
@@ -21459,7 +21449,7 @@ function Library:ServerBrowser(opts)
 		Parent = main,
 	})
 	local heading = Label(topBar, opts.Title or "servers", Theme.TextBright, Theme.TextSize + 1, Theme.FontMedium)
-	heading.Position = UDim2.fromOffset(panelInset + 12, 0)
+	heading.Position = UDim2.fromOffset(panelInset + 2, 0)
 	heading.Size = UDim2.new(0.68, -110, 1, 0)
 	heading.TextTruncate = Enum.TextTruncate.AtEnd
 
