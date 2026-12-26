@@ -5078,7 +5078,7 @@ do
 		Theme.Border = layer(Theme.Field, Theme.Border, 0.17)
 		Theme.BorderSoft = layer(Theme.Section, Theme.BorderSoft, 0.10)
 		Theme.PopupBorder = layer(Theme.PopupBg, Theme.PopupBorder, 0.16)
-		Theme.Track = layer(Theme.Group, Theme.Track, 0.20)
+		Theme.Track = layer(Theme.Field, Theme.Track, light and 0.20 or 0.34)
 
 		local field = Theme.Field
 		local popup = Theme.PopupBg
@@ -5094,7 +5094,7 @@ do
 		local dark = luminance(Theme.Section) < 0.40
 		local ink = dark and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
 		local surface = Theme.Field:Lerp(Theme.Section, 0.35)
-		local fill = surface:Lerp(ink, dark and 0.08 or 0.04)
+		local fill = surface:Lerp(ink, dark and 0.15 or 0.07)
 		local hover = fill:Lerp(ink, 0.05)
 		local border = fill:Lerp(ink, 0.22)
 		return fill, hover, border
@@ -5269,6 +5269,15 @@ local function thumb_color_key(state)
 end
 
 local toggle_row_height = 32
+local row_inset = 8
+
+local function fill_row(row, right)
+	row.BackgroundTransparency = 0
+	Library:Tag(row, { BackgroundColor3 = "Field" })
+	row.BackgroundColor3 = Theme.Field
+	Corner(row, toggle_row_height / 2)
+	Pad(row, 0, right, 0, row_inset)
+end
 local switch_width, switch_height = 40, 24
 local thumb_inset = 12
 
@@ -5284,9 +5293,11 @@ function Elements:Toggle(opts)
 		BorderSizePixel = 0,
 		Parent = self.Container,
 	})
+	fill_row(row, 3)
 
 	local hit = New("TextButton", {
-		Size = UDim2.new(0, label_inset, 1, 0),
+		Position = UDim2.fromOffset(-row_inset, 0),
+		Size = UDim2.new(0, label_inset + row_inset, 1, 0),
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
@@ -5401,6 +5412,7 @@ function Elements:Toggle(opts)
 				+ 2
 				+ hintSpace
 				+ (controls > 0 and controls + 10 or 0)
+				+ row_inset + 3
 				+ padding.PaddingLeft.Offset
 				+ padding.PaddingRight.Offset
 			minimum = math.ceil(minimum)
@@ -5424,10 +5436,7 @@ function Elements:Toggle(opts)
 		else
 			text.Size = UDim2.new(1, 0, 1, 0)
 		end
-		local labelWidth = math.min(text.TextBounds.X / scale, hintMark and text.Size.X.Offset or available)
-		local hitLimit = hintMark and hintMark.Position.X.Offset or available
-		local hitWidth = label_inset + math.max(0, math.min(labelWidth + 12, hitLimit, available))
-		hit.Size = UDim2.new(0, math.floor(hitWidth + 0.5), 1, 0)
+		hit.Size = UDim2.new(0, math.floor(row_inset + label_inset + available + 0.5), 1, 0)
 	end
 	Track(left:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncInlineLabel))
 	Track(text:GetPropertyChangedSignal("TextBounds"):Connect(syncInlineLabel))
@@ -5561,12 +5570,17 @@ function Elements:Toggle(opts)
 		api:Set(not state, false, true)
 	end))
 	Track(hit.MouseEnter:Connect(function()
-		if customLabel or api.Enabled == false then
+		if api.Enabled == false then
+			return
+		end
+		TweenTheme(row, "BackgroundColor3", "FieldHover", EASE_FAST)
+		if customLabel then
 			return
 		end
 		Tween(text, { TextColor3 = Theme.TextBright }, EASE_FAST)
 	end))
 	Track(hit.MouseLeave:Connect(function()
+		TweenTheme(row, "BackgroundColor3", "Field", EASE_FAST)
 		if customLabel then
 			return
 		end
@@ -7779,9 +7793,11 @@ function Elements:ColorPicker(opts)
 	})
 	if tonal then
 		Corner(row, 10)
+	else
+		fill_row(row, row_inset)
 	end
 	local name = Label(row, opts.Text or "color", (LabelColor(opts, Theme.Text)))
-	name.Position = UDim2.fromOffset(tonal and 10 or 0, 0)
+	name.Position = UDim2.fromOffset(tonal and 10 or 4, 0)
 	name.Size = UDim2.new(1, tonal and -62 or -46, 1, 0)
 	name.TextWrapped = false
 	name.TextTruncate = Enum.TextTruncate.AtEnd
@@ -7811,8 +7827,10 @@ function Elements:Keybind(opts)
 		BackgroundTransparency = 1,
 		Parent = self.Container,
 	})
+	fill_row(row, 3)
 	local name = Label(row, opts.Text or "keybind", (LabelColor(opts, Theme.Text)))
-	name.Size = UDim2.new(1, -88, 1, 0)
+	name.Position = UDim2.fromOffset(4, 0)
+	name.Size = UDim2.new(1, -92, 1, 0)
 	name.TextWrapped = false
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 
@@ -18998,7 +19016,7 @@ function Library:PlayerMenu(opts)
 	List(list, 0)
 	Pad(list, 2, 2, 2, 2)
 
-	local detailToggleY, detailToggleGap = 80, 2
+	local detailToggleY, detailToggleGap = 80, 6
 	local detailToggleHeight = toggle_row_height * 2 + detailToggleGap
 	local detailActionY = detailToggleY + detailToggleHeight + 8
 	local detailHeight = detailActionY + 44
