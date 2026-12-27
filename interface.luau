@@ -5132,6 +5132,10 @@ do
 		Theme.TextDim = self:ReadableThemeColor(Theme.TextDim, field, 4.5)
 	end
 
+	function Library:floating_color()
+		return Theme.Window.G > 0.5 and Theme.Section or Theme.Field
+	end
+
 	function Library:KeycapColors()
 		local dark = luminance(Theme.Section) < 0.40
 		local ink = dark and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
@@ -10744,13 +10748,16 @@ function Library:_sync_atmosphere(time)
 end
 
 -- Oversized elliptical gradients stand in for the shader. Each one fills the surface, so its corners stay clean.
-function Library:atmosphere(surface, radius)
+function Library:atmosphere(surface, radius, rise)
 	const native = game:GetService("TweenService")
 	const frames, glows = {}, {}
 	const atmosphere = { state = "idle", opacity = 1, active = false, lean = 0, pulses = 0 }
+	const function rest(field)
+		return field.offset + Vector2.new(atmosphere.lean * field.sway, -(rise or 0))
+	end
 	const function drift(glow)
 		const field, gradient = glow.field, glow.gradient
-		const offset = field.offset + Vector2.new(atmosphere.lean * field.sway, 0)
+		const offset = rest(field)
 		gradient.Offset = offset
 		gradient.Scale = field.scale
 		glow.motion = native:Create(gradient, TweenInfo.new(field.time, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
@@ -10782,7 +10789,7 @@ function Library:atmosphere(surface, radius)
 			frame.Visible = pcall(function()
 				gradient.Type = Enum.GradientType.Elliptical
 				gradient.Scale = field.scale
-				gradient.Offset = field.offset
+				gradient.Offset = rest(field)
 			end)
 			if frame.Visible then
 				const glow = { field = field, gradient = gradient }
@@ -10800,7 +10807,7 @@ function Library:atmosphere(surface, radius)
 		for index, frame in frames do
 			Tween(frame, {
 				BackgroundColor3 = Library:_atmosphere_color(atmosphere_fields[index], state),
-				BackgroundTransparency = 1 - atmosphere_states[state][index] * strength,
+				BackgroundTransparency = math.max(0, 1 - atmosphere_states[state][index] * strength),
 			}, info)
 		end
 	end
@@ -10845,7 +10852,7 @@ function Library:atmosphere(surface, radius)
 			end
 			const field = glow.field
 			const motion = native:Create(glow.gradient, TweenInfo.new(0.5 + field.scale * 0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-				Offset = field.offset + Vector2.new(lean * field.sway, 0),
+				Offset = rest(field),
 				Scale = field.scale,
 			})
 			glow.motion, glow.leaning = motion, true
@@ -10873,6 +10880,17 @@ function Library:atmosphere(surface, radius)
 		atmosphere:set(atmosphere.state, 0)
 	end, surface)
 	atmosphere:set("idle", 0)
+	return atmosphere
+end
+
+function Library:floating_glow(gui, surface, radius)
+	const atmosphere = self:atmosphere(surface, radius, 0.22)
+	-- Small cards need more color than a whole window before the glow reads.
+	atmosphere.opacity = 1.9
+	atmosphere:set("idle", 0)
+	gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+		atmosphere:play(gui.Enabled)
+	end)
 	return atmosphere
 end
 
@@ -14769,10 +14787,10 @@ function Library:RegisterHotkey(getter)
 end
 
 local hotkey_side_padding, hotkey_key_gap = 8, 16
-local hotkey_row_gap = 3
-local hotkey_header_height, hotkey_row_height, hotkey_body_padding = 38, 36, 8
+local hotkey_row_gap = 4
+local hotkey_header_height, hotkey_row_height, hotkey_body_padding = 46, 36, 8
 local hotkey_min_width, hotkey_cap_height = 200, 24
-const hotkey_text_inset, hotkey_cap_inset = 12, 6
+const hotkey_text_inset, hotkey_cap_inset = 14, 6
 
 function Library:CreateHotkeyPanel(opts)
 	if self.HotkeyGui then
@@ -14829,8 +14847,7 @@ function Library:CreateHotkeyPanel(opts)
 		BorderSizePixel = 0,
 		Parent = fadeGroup,
 	})
-	local surface, animate = self:_CreatePopupReveal(viewport, 22, true)
-	self:Tag(surface, { BackgroundColor3 = "Section" })
+	local surface, animate = self:_CreatePopupReveal(viewport, 26, true)
 	self.HotkeyFadeGroup = fadeGroup
 	local contentClip = New("Frame", {
 		Size = UDim2.fromScale(1, 1),
@@ -14848,9 +14865,10 @@ function Library:CreateHotkeyPanel(opts)
 		ZIndex = 2,
 		Parent = surface,
 	})
-	Corner(outline, 21)
+	Corner(outline, 25)
 	local panelStroke = Stroke(outline, Theme.WindowBorder)
 	self:Tag(panelStroke, { Color = "WindowBorder" })
+	self:floating_glow(gui, outline, 25)
 	local panelScale = New("UIScale", { Scale = 1, Parent = panel })
 	Library:RegisterStandaloneScale(panelScale)
 	local inner = New("Frame", {
@@ -14869,8 +14887,8 @@ function Library:CreateHotkeyPanel(opts)
 
 	const title_inset = hotkey_side_padding + hotkey_text_inset
 	Pad(header, 4, title_inset, 0, title_inset)
-	local title = Label(header, opts.Title or "Keybinds", Theme.TextDim, Theme.TextSize, Theme.FontMedium)
-	Library:Tag(title, { TextColor3 = "TextDim" })
+	local title = Label(header, opts.Title or "Keybinds", Theme.TextBright, Theme.TextSize + 4, Theme.Font)
+	Library:Tag(title, { TextColor3 = "TextBright" })
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.Size = UDim2.fromScale(1, 1)
 
@@ -15045,12 +15063,11 @@ local function refresh_hotkeys(self)
 		if not record then
 			local row = New("Frame", {
 				Size = UDim2.new(1, 0, 0, hotkey_row_height),
-				BackgroundColor3 = Theme.Field,
+				BackgroundTransparency = 0.25,
 				BorderSizePixel = 0,
 				Parent = rows,
-				ThemeTag = { BackgroundColor3 = "Field" },
 			})
-			Corner(row, 14)
+			Corner(row, hotkey_row_height / 2)
 			local cap = New("Frame", {
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, -hotkey_cap_inset, 0.5, 0),
@@ -15063,13 +15080,15 @@ local function refresh_hotkeys(self)
 			key.TextTruncate = Enum.TextTruncate.AtEnd
 			key.RichText = false
 			Corner(cap, hotkey_cap_height / 2)
-			const function paint_cap()
-				const fill = Theme.Field:Lerp(Theme.Accent, 0.2)
+			const function paint_row()
+				const color = self:floating_color()
+				const fill = color:Lerp(Theme.Accent, 0.2)
+				row.BackgroundColor3 = color
 				cap.BackgroundColor3 = fill
 				key.TextColor3 = self:ReadableThemeColor(Theme.Accent, fill, 4.5)
 			end
-			self:OnRepaint(paint_cap, cap)
-			paint_cap()
+			self:OnRepaint(paint_row, cap)
+			paint_row()
 
 			local labels = New("Frame", {
 				Position = UDim2.fromOffset(hotkey_text_inset, 0),
@@ -17708,13 +17727,13 @@ function Library:cursor_hud()
 	end
 
 	local library = self
-	local width, radius, inset = 280, 22, 14
+	local width, radius, inset = 280, 28, 14
 	local avatar_size, identity_gap = 44, 12
-	local header_top, title_height, subtitle_height = 14, 24, 20
+	local header_top, title_height, subtitle_height = 14, 25, 19
 	local header_height = header_top * 2 + avatar_size
-	local meter_height, meter_gap, meter_row_height = 10, 6, 20
-	const meter_label_width, meter_readout_width = 56, 48
-	local meter_width = width - 2 * inset
+	local meter_gap, meter_height = 6, 36
+	const meter_inset, meter_text_inset, meter_readout_width = 10, 16, 70
+	local meter_width = width - 2 * meter_inset
 	local name_x = inset + avatar_size + identity_gap
 	local status_width = 66
 	local header_width = width - name_x - inset
@@ -17756,11 +17775,11 @@ function Library:cursor_hud()
 		Size = UDim2.fromScale(1, 1),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		BackgroundColor3 = Theme.Section,
+		BackgroundColor3 = Theme.Window,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 		Parent = viewport,
-		ThemeTag = { BackgroundColor3 = "Section" },
+		ThemeTag = { BackgroundColor3 = "Window" },
 	})
 	Corner(surface, radius)
 	local outline = New("Frame", {
@@ -17774,6 +17793,7 @@ function Library:cursor_hud()
 	})
 	Corner(outline, radius - 1)
 	library:Tag(Stroke(outline, Theme.WindowBorder), { Color = "WindowBorder" })
+	const glow = library:floating_glow(gui, outline, radius - 1)
 	const masks = {}
 	local face, mask_height
 	local unavailable = editable_unavailable
@@ -17809,8 +17829,8 @@ function Library:cursor_hud()
 				Position = UDim2.fromOffset(-2, -2),
 				Size = UDim2.new(1, 4, 1, 4),
 				BackgroundTransparency = 1,
-				ImageColor3 = Theme.Section,
-				ThemeTag = { ImageColor3 = "Section" },
+				ImageColor3 = Theme.Window,
+				ThemeTag = { ImageColor3 = "Window" },
 				ZIndex = 2,
 				Parent = surface,
 			})
@@ -17852,7 +17872,7 @@ function Library:cursor_hud()
 
 	local subtitle_y = header_top + title_height
 	local name =
-		caption("", "TextBright", name_x, header_top, header_width, title_height, Theme.TextSize + 3, Theme.FontMedium)
+		caption("", "TextBright", name_x, header_top, header_width, title_height, Theme.TextSize + 5, Theme.Font)
 	local status =
 		caption("", "TextDim", width - inset - status_width, header_top, status_width, title_height, Theme.TextSize)
 	status.TextXAlignment = Enum.TextXAlignment.Right
@@ -17870,51 +17890,46 @@ function Library:cursor_hud()
 		return UDim2.new(ratio, ratio > 0 and meter_height * (1 - ratio) or 0, 1, 0)
 	end
 
-	local function make_meter(title, key)
+	local function make_meter(title, tint)
 		local row = New("Frame", {
-			Size = UDim2.fromOffset(meter_width, meter_row_height),
-			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(meter_width, meter_height),
+			BackgroundTransparency = 0.25,
+			BorderSizePixel = 0,
 			Visible = false,
 			Parent = content,
 		})
-		caption(title, "TextDim", 0, 0, meter_label_width, meter_row_height, Theme.TextSize, Theme.FontMedium, row)
-		local amount = caption("", "TextBright", meter_width - meter_readout_width, 0, meter_readout_width,
-			meter_row_height, Theme.TextSize + 1, Theme.FontMedium, row)
+		const caption_width = meter_width - 2 * meter_text_inset - meter_readout_width
+		const label = caption(title, "TextBright", meter_text_inset, 0, caption_width, meter_height, Theme.TextSize, Theme.FontMedium, row)
+		local amount = caption("", "TextBright", meter_text_inset + caption_width, 0, meter_readout_width,
+			meter_height, Theme.TextSize + 3, Theme.FontMedium, row)
 		amount.TextXAlignment = Enum.TextXAlignment.Right
+		label.ZIndex, amount.ZIndex = 3, 3
 
-		local track = New("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, meter_label_width, 0.5, 0),
-			Size = UDim2.new(1, -meter_label_width - meter_readout_width, 0, meter_height),
-			BackgroundColor3 = Theme.Track,
-			BorderSizePixel = 0,
-			Parent = row,
-			ThemeTag = { BackgroundColor3 = "Track" },
-		})
-		local pill_radius = UDim.new(0.5, 0)
-		Corner(track, 0).CornerRadius = pill_radius
 		local trail = New("Frame", {
 			Size = meter_layer_size(0),
-			BackgroundColor3 = Theme.Danger,
 			BorderSizePixel = 0,
 			Visible = false,
-			Parent = track,
-			ThemeTag = { BackgroundColor3 = "Danger" },
+			Parent = row,
 		})
-		Corner(trail, 0).CornerRadius = pill_radius
 		local fill = New("Frame", {
 			Size = meter_layer_size(0),
-			BackgroundColor3 = Theme[key],
 			BorderSizePixel = 0,
 			ZIndex = 2,
-			Parent = track,
-			ThemeTag = { BackgroundColor3 = key },
+			Parent = row,
 		})
-		Corner(fill, 0).CornerRadius = pill_radius
-		subpixel_capsule(track)
-		track.ZIndex = 2
-		subpixel_capsule(trail)
-		subpixel_capsule(fill)
+		const function paint_meter()
+			const color = library:floating_color()
+			row.BackgroundColor3 = color
+			trail.BackgroundColor3 = color:Lerp(Theme.Danger, 0.5)
+			fill.BackgroundColor3 = tint(color)
+		end
+		library:OnRepaint(paint_meter, row)
+		paint_meter()
+		Corner(row, meter_height / 2)
+		for _, layer in { trail, fill } do
+			Corner(layer, meter_height / 2)
+			subpixel_capsule(layer)
+		end
 		return {
 			Row = row,
 			Amount = amount,
@@ -17926,11 +17941,19 @@ function Library:cursor_hud()
 		}
 	end
 
-	local hp = make_meter("Health", "Accent")
-	local armor = make_meter("Armor", "TextDim")
-	local meter_info = TweenInfo.new(0.16, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+	local hp = make_meter("Health", function(color)
+		if Theme.Window.G > 0.5 then
+			return color:Lerp(Theme.Accent, 0.5)
+		end
+		-- Pale accents turn gray on dark cards, so the bar takes the richer color of the glow.
+		return color:Lerp(library:_atmosphere_color(atmosphere_fields[2], "idle"), 0.6)
+	end)
+	local armor = make_meter("Armor", function(color)
+		return color:Lerp(Theme.TextDim, 0.25)
+	end)
+	local meter_info = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	local readout_info = TweenInfo.new(0.19, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
-	local trail_info = TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, 0.08)
+	local trail_info = TweenInfo.new(0.42, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, 0.14)
 
 	local function move_meter_trail(meter, previous_ratio)
 		if meter.LossTween then
@@ -18015,6 +18038,7 @@ function Library:cursor_hud()
 		meter.Ratio = current and math.clamp(current / meter.Max, 0, 1) or 0
 		local loss = animate and previous ~= nil and current < previous and meter.Ratio < previous_ratio
 		if loss then
+			glow:pulse(1.6)
 			move_meter_trail(meter, previous_ratio)
 		elseif previous_ratio ~= meter.Ratio or current == nil then
 			move_meter_trail(meter)
@@ -18047,19 +18071,19 @@ function Library:cursor_hud()
 
 	local function layout_card()
 		layout_header()
-		local bottom = header_height
+		local bottom = header_height - 2
 		if hp.Row.Visible then
-			hp.Row.Position = UDim2.fromOffset(inset, bottom)
-			bottom += meter_row_height
+			hp.Row.Position = UDim2.fromOffset(meter_inset, bottom)
+			bottom += meter_height
 		end
 		if armor.Row.Visible then
 			if hp.Row.Visible then
 				bottom += meter_gap
 			end
-			armor.Row.Position = UDim2.fromOffset(inset, bottom)
-			bottom += meter_row_height
+			armor.Row.Position = UDim2.fromOffset(meter_inset, bottom)
+			bottom += meter_height
 		end
-		local height = (hp.Row.Visible or armor.Row.Visible) and bottom + header_top or header_height
+		local height = (hp.Row.Visible or armor.Row.Visible) and bottom + meter_inset or header_height
 		local size = UDim2.fromOffset(width, height)
 		if card.Size ~= size then
 			card.Size = size
