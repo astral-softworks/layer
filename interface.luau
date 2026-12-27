@@ -14779,10 +14779,11 @@ function Library:RegisterHotkey(getter)
 	return getter
 end
 
-local hotkey_side_padding, hotkey_key_gap = 14, 12
-local hotkey_row_gap = 2
-local hotkey_header_height, hotkey_row_height, hotkey_body_padding = 42, 30, 14
-local hotkey_min_width, hotkey_cap_height = 190, 22
+local hotkey_side_padding, hotkey_key_gap = 8, 16
+local hotkey_row_gap = 3
+local hotkey_header_height, hotkey_row_height, hotkey_body_padding = 38, 36, 8
+local hotkey_min_width, hotkey_cap_height = 200, 24
+const hotkey_text_inset, hotkey_cap_inset = 12, 6
 
 function Library:CreateHotkeyPanel(opts)
 	if self.HotkeyGui then
@@ -14877,30 +14878,12 @@ function Library:CreateHotkeyPanel(opts)
 		Parent = inner,
 	})
 
-	Pad(header, 0, hotkey_side_padding, 0, hotkey_side_padding)
-	local title = Label(header, opts.Title or "Keybinds", Theme.TextBright, Theme.TextSize + 2, Theme.FontMedium)
-	Library:Tag(title, { TextColor3 = "TextBright" })
-	local icon = AttachIcon(header, "terminal", Theme.Accent, 20, "command-line")
-	if icon then
-		icon.AnchorPoint = Vector2.new(0, 0.5)
-		icon.Position = UDim2.fromScale(0, 0.5)
-		self:Tag(icon, { ImageColor3 = "Accent" })
-	end
-	local title_inset = icon and (icon.Size.X.Offset + 8) or 0
+	const title_inset = hotkey_side_padding + hotkey_text_inset
+	Pad(header, 4, title_inset, 0, title_inset)
+	local title = Label(header, opts.Title or "Keybinds", Theme.TextDim, Theme.TextSize, Theme.FontMedium)
+	Library:Tag(title, { TextColor3 = "TextDim" })
 	title.TextTruncate = Enum.TextTruncate.AtEnd
-	title.Position = UDim2.fromOffset(title_inset, 0)
-	title.Size = UDim2.new(1, -title_inset, 1, 0)
-
-	New("Frame", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = Theme.WindowBorder,
-		BackgroundTransparency = 0.65,
-		BorderSizePixel = 0,
-		Parent = header,
-		ThemeTag = { BackgroundColor3 = "WindowBorder" },
-	})
+	title.Size = UDim2.fromScale(1, 1)
 
 	local body = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
@@ -14909,7 +14892,7 @@ function Library:CreateHotkeyPanel(opts)
 		LayoutOrder = 3,
 		Parent = inner,
 	})
-	Pad(body, 4, hotkey_side_padding, hotkey_body_padding - 4, hotkey_side_padding)
+	Pad(body, 0, hotkey_side_padding, hotkey_body_padding, hotkey_side_padding)
 
 	local rows = New("Frame", {
 		Size = UDim2.new(1, 0, 0, hotkey_row_height),
@@ -14929,7 +14912,7 @@ function Library:CreateHotkeyPanel(opts)
 	self.HotkeyPanelMinWidth = math.max(
 		hotkey_min_width,
 		opts.Width or 0,
-		math.ceil(MeasureRenderedTextWidth(title, title.Text)) + title_inset + hotkey_side_padding * 2
+		math.ceil(MeasureRenderedTextWidth(title, title.Text)) + title_inset * 2
 	)
 	self.HotkeyShown = false
 	self.HotkeyCount = 0
@@ -15035,12 +15018,12 @@ local function refresh_hotkeys(self)
 			entry.unchanged = true
 			entry.CapWidth, entry.TitleWidth, entry.ModeWidth = record.CapWidth, record.TitleWidth, record.ModeWidth
 		else
-			entry.CapWidth = math.max(28, measure(entry.Key, keySize) + 16)
+			entry.CapWidth = math.max(hotkey_cap_height + 6, measure(entry.Key, keySize) + 20)
 			entry.TitleWidth = measure(entry.Title, titleSize) + 3
 			entry.ModeWidth = entry.Mode ~= "" and measure(entry.Mode, modeSize) + 3 or 0
 		end
 		local modeSpace = entry.ModeWidth > 0 and entry.ModeWidth + hotkey_mode_gap or 0
-		width = math.max(width, 2 * hotkey_side_padding + entry.TitleWidth + modeSpace + hotkey_key_gap + entry.CapWidth + 8)
+		width = math.max(width, 2 * hotkey_side_padding + hotkey_text_inset + entry.TitleWidth + modeSpace + hotkey_key_gap + entry.CapWidth + hotkey_cap_inset)
 	end
 	if self.Destroyed or self.HotkeyRefreshSignature ~= signature then
 		return
@@ -15073,17 +15056,15 @@ local function refresh_hotkeys(self)
 		if not record then
 			local row = New("Frame", {
 				Size = UDim2.new(1, 0, 0, hotkey_row_height),
-				BackgroundColor3 = Theme.Group,
-				BackgroundTransparency = 0.55,
+				BackgroundColor3 = Theme.Field,
 				BorderSizePixel = 0,
 				Parent = rows,
-				ThemeTag = { BackgroundColor3 = "Group" },
+				ThemeTag = { BackgroundColor3 = "Field" },
 			})
-			Corner(row, 10)
+			Corner(row, 14)
 			local cap = New("Frame", {
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, 4, 0.5, 0),
-				BackgroundColor3 = Theme.Group,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -hotkey_cap_inset, 0.5, 0),
 				BorderSizePixel = 0,
 				Parent = row,
 			})
@@ -15092,17 +15073,25 @@ local function refresh_hotkeys(self)
 			key.TextXAlignment = Enum.TextXAlignment.Center
 			key.TextTruncate = Enum.TextTruncate.AtEnd
 			key.RichText = false
-			style_keybind_chip(cap, key)
+			Corner(cap, hotkey_cap_height / 2)
+			const function paint_cap()
+				const fill = Theme.Field:Lerp(Theme.Accent, 0.2)
+				cap.BackgroundColor3 = fill
+				key.TextColor3 = self:ReadableThemeColor(Theme.Accent, fill, 4.5)
+			end
+			self:OnRepaint(paint_cap, cap)
+			paint_cap()
 
 			local labels = New("Frame", {
+				Position = UDim2.fromOffset(hotkey_text_inset, 0),
 				BackgroundTransparency = 1,
 				ClipsDescendants = true,
 				Parent = row,
 			})
-			local title = Label(labels, "", Theme.Accent, titleSize, Theme.FontMedium)
+			local title = Label(labels, "", Theme.TextBright, titleSize, Theme.FontMedium)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			title.RichText = false
-			self:Tag(title, { TextColor3 = "Accent" })
+			self:Tag(title, { TextColor3 = "TextBright" })
 			local mode = Label(labels, "", Theme.TextDim, modeSize, Theme.FontMedium)
 			self:Tag(mode, { TextColor3 = "TextDim" })
 			record = { Row = row, Cap = cap, Key = key, Labels = labels, Title = title, Mode = mode }
@@ -15133,16 +15122,15 @@ local function refresh_hotkeys(self)
 		record.width = rowWidth
 		record.MeasureFont = measureFont
 		record.CapWidth, record.TitleWidth, record.ModeWidth = entry.CapWidth, entry.TitleWidth, entry.ModeWidth
-		local capWidth = math.min(entry.CapWidth, math.max(1, rowWidth - hotkey_key_gap - 20))
+		local capWidth = math.min(entry.CapWidth, math.max(1, rowWidth - hotkey_key_gap - hotkey_text_inset - 20))
 		record.Cap.Size = UDim2.fromOffset(capWidth, hotkey_cap_height)
 		record.Key.Text = entry.Key
 		record.Key.TextSize = keySize
 
-		local labelSpace = math.max(0, rowWidth - capWidth - hotkey_key_gap - 8)
+		local labelSpace = math.max(0, rowWidth - capWidth - hotkey_key_gap - hotkey_text_inset - hotkey_cap_inset)
 		local showMode = entry.ModeWidth > 0 and labelSpace >= entry.TitleWidth + hotkey_mode_gap + entry.ModeWidth
 		local titleWidth = math.min(labelSpace, entry.TitleWidth)
-		record.Labels.Position = UDim2.fromOffset(capWidth + hotkey_key_gap + 4, 0)
-		record.Labels.Size = UDim2.new(1, -capWidth - hotkey_key_gap - 8, 1, 0)
+		record.Labels.Size = UDim2.new(0, labelSpace, 1, 0)
 		record.Title.Text = entry.Title
 		record.Title.TextSize = titleSize
 		record.Title.Size = UDim2.fromOffset(titleWidth, hotkey_row_height)
@@ -17733,15 +17721,13 @@ function Library:cursor_hud()
 	local library = self
 	local width, radius, inset = 280, 22, 14
 	local avatar_size, identity_gap = 44, 12
-	local header_top, title_height, subtitle_height = 12, 23, 19
+	local header_top, title_height, subtitle_height = 14, 24, 20
 	local header_height = header_top * 2 + avatar_size
-	local meter_y, meter_height = header_height - 2, 8
-	local meter_gap, meter_label_height, meter_track_gap = 5, 18, 4
-	local meter_inset, meter_top, meter_bottom = 10, 6, 8
-	local meter_row_height = meter_top + meter_label_height + meter_track_gap + meter_height + meter_bottom
+	local meter_height, meter_gap, meter_row_height = 10, 6, 20
+	const meter_label_width, meter_readout_width = 56, 48
 	local meter_width = width - 2 * inset
 	local name_x = inset + avatar_size + identity_gap
-	local status_width, readout_width = 66, 54
+	local status_width = 66
 	local header_width = width - name_x - inset
 	local gui = New("ScreenGui", {
 		Name = RandomName(),
@@ -17863,8 +17849,7 @@ function Library:cursor_hud()
 		Parent = content,
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
-	Corner(avatar, 14)
-	library:Tag(Stroke(avatar, Theme.BorderSoft), { Color = "BorderSoft" })
+	Corner(avatar, avatar_size / 2)
 
 	local function caption(text, key, x, y, w, h, size, font, parent)
 		local label = Label(parent or content, text, Theme[key], size, font)
@@ -17892,29 +17877,26 @@ function Library:cursor_hud()
 		library:Tag(skull, { ImageColor3 = "Highlight" })
 	end
 	local function meter_layer_size(ratio)
-		return UDim2.fromScale(ratio, 1)
+		-- Keep the fill at least as wide as it is tall, so a low value is still a round dot.
+		return UDim2.new(ratio, ratio > 0 and meter_height * (1 - ratio) or 0, 1, 0)
 	end
 
 	local function make_meter(title, key)
 		local row = New("Frame", {
 			Size = UDim2.fromOffset(meter_width, meter_row_height),
-			BackgroundColor3 = Theme.Field,
-			BorderSizePixel = 0,
+			BackgroundTransparency = 1,
 			Visible = false,
 			Parent = content,
-			ThemeTag = { BackgroundColor3 = "Field" },
 		})
-		Corner(row, 12)
-		local value_x = meter_width - meter_inset - readout_width
-		caption(title, "TextDim", meter_inset, meter_top, value_x - meter_inset - 8,
-			meter_label_height, Theme.TextSize - 1, Theme.FontMedium, row)
-		local amount = caption("", "TextBright", value_x, meter_top, readout_width,
-			meter_label_height, Theme.TextSize + 1, Theme.FontMedium, row)
+		caption(title, "TextDim", 0, 0, meter_label_width, meter_row_height, Theme.TextSize, Theme.FontMedium, row)
+		local amount = caption("", "TextBright", meter_width - meter_readout_width, 0, meter_readout_width,
+			meter_row_height, Theme.TextSize + 1, Theme.FontMedium, row)
 		amount.TextXAlignment = Enum.TextXAlignment.Right
 
 		local track = New("Frame", {
-			Position = UDim2.fromOffset(meter_inset, meter_top + meter_label_height + meter_track_gap),
-			Size = UDim2.new(1, -2 * meter_inset, 0, meter_height),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, meter_label_width, 0.5, 0),
+			Size = UDim2.new(1, -meter_label_width - meter_readout_width, 0, meter_height),
 			BackgroundColor3 = Theme.Track,
 			BorderSizePixel = 0,
 			Parent = row,
@@ -17922,20 +17904,12 @@ function Library:cursor_hud()
 		})
 		local pill_radius = UDim.new(0.5, 0)
 		Corner(track, 0).CornerRadius = pill_radius
-		-- Leave room for a full-height fill at the curved ends of the track.
-		local channel = New("Frame", {
-			Position = UDim2.fromOffset(2, 1),
-			Size = UDim2.new(1, -4, 1, -2),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			Parent = track,
-		})
 		local trail = New("Frame", {
 			Size = meter_layer_size(0),
 			BackgroundColor3 = Theme.Danger,
 			BorderSizePixel = 0,
 			Visible = false,
-			Parent = channel,
+			Parent = track,
 			ThemeTag = { BackgroundColor3 = "Danger" },
 		})
 		Corner(trail, 0).CornerRadius = pill_radius
@@ -17944,7 +17918,7 @@ function Library:cursor_hud()
 			BackgroundColor3 = Theme[key],
 			BorderSizePixel = 0,
 			ZIndex = 2,
-			Parent = channel,
+			Parent = track,
 			ThemeTag = { BackgroundColor3 = key },
 		})
 		Corner(fill, 0).CornerRadius = pill_radius
@@ -17962,7 +17936,7 @@ function Library:cursor_hud()
 	end
 
 	local hp = make_meter("Health", "Accent")
-	local armor = make_meter("Armor", "Highlight")
+	local armor = make_meter("Armor", "TextDim")
 	local meter_info = TweenInfo.new(0.16, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 	local readout_info = TweenInfo.new(0.19, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 	local trail_info = TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, 0.08)
@@ -18082,7 +18056,7 @@ function Library:cursor_hud()
 
 	local function layout_card()
 		layout_header()
-		local bottom = meter_y
+		local bottom = header_height
 		if hp.Row.Visible then
 			hp.Row.Position = UDim2.fromOffset(inset, bottom)
 			bottom += meter_row_height
@@ -18094,7 +18068,7 @@ function Library:cursor_hud()
 			armor.Row.Position = UDim2.fromOffset(inset, bottom)
 			bottom += meter_row_height
 		end
-		local height = (hp.Row.Visible or armor.Row.Visible) and bottom + inset or header_height
+		local height = (hp.Row.Visible or armor.Row.Visible) and bottom + header_top or header_height
 		local size = UDim2.fromOffset(width, height)
 		if card.Size ~= size then
 			card.Size = size
