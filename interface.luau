@@ -6634,6 +6634,7 @@ function Elements:Dropdown(opts)
 
 	local searchField, searchBox = SearchField(content, "search", searchHeight, "Section")
 	searchField.LayoutOrder = 1
+	searchField.BackgroundTransparency = 0.35
 	searchField.Visible = false
 
 	local scroller = New("ScrollingFrame", {
@@ -6708,12 +6709,13 @@ function Elements:Dropdown(opts)
 		if row.Picked then
 			return row.Hovered and 0.72 or 0.8
 		end
-		return row.Hovered and 0 or 1
+		return row.Hovered and 0.93 or 1
 	end
 
+	-- Hovered rows stay see-through, so the ripple passes under them without a hole.
 	local function paint_option(row, info)
 		if row.Picked or row.Hovered then
-			TweenTheme(row.Button, "BackgroundColor3", row.Picked and "Accent" or "FieldHover", info)
+			TweenTheme(row.Button, "BackgroundColor3", row.Picked and "Accent" or "TextBright", info)
 		end
 		Tween(row.Button, { BackgroundTransparency = option_transparency(row) }, info)
 	end
@@ -7013,14 +7015,14 @@ function Elements:Dropdown(opts)
 			end
 			local item = New("TextButton", {
 				Size = UDim2.new(1, 0, 0, option_height),
-				BackgroundColor3 = Theme.FieldHover,
+				BackgroundColor3 = Theme.TextBright,
 				BackgroundTransparency = 1,
 				AutoButtonColor = false,
 				Text = "",
 				BorderSizePixel = 0,
 				LayoutOrder = i,
 				Parent = scroller,
-				ThemeTag = { BackgroundColor3 = "FieldHover" },
+				ThemeTag = { BackgroundColor3 = "TextBright" },
 			})
 			Corner(item, option_height / 2)
 			local label = Label(item, option_text, Theme.Text)
