@@ -4427,7 +4427,7 @@ local function get_soft_content()
 	return content
 end
 
-local function Ripple(face, color_key)
+local function Ripple(face, color_key, full_width)
 	color_key = color_key or "Accent"
 	local current
 	return function(input)
@@ -4448,7 +4448,8 @@ local function Ripple(face, color_key)
 		const y = math.clamp(input.Position.Y - face.AbsolutePosition.Y, 0, size.Y)
 		const reach = Vector2.new(math.max(x, size.X - x), math.max(y, size.Y - y)).Magnitude
 		const scale = GetFrameRenderScale(face)
-		const diameter = reach * 3 / scale
+		-- A tab can widen while its ripple spreads.
+		const diameter = 3 * math.max(reach / scale, full_width and full_width() or 0)
 
 		if current then
 			current:Destroy()
@@ -5959,7 +5960,7 @@ function Elements:Toggle(opts)
 		})
 		local gearCorner = Corner(gear, 14)
 		local gearAsset = ResolveIcon("sliders-horizontal") or "rbxassetid://84508635522572"
-		local gearIcon = AttachIcon(gear, gearAsset, Theme.TextDim, 16, "options")
+		local gearIcon = AttachIcon(gear, gearAsset, Theme.TextDim, 16, "sliders-horizontal")
 		gearIcon.Size = UDim2.fromOffset(20, 20)
 		gearIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 		gearIcon.Position = UDim2.fromScale(0.5, 0.5)
@@ -9232,7 +9233,9 @@ function Window:Tab(name, icon)
 	end
 
 	if side or pill then
-		Track(button.InputBegan:Connect(Ripple(button)))
+		Track(button.InputBegan:Connect(Ripple(button, nil, pill and function()
+			return tab.pill_min + tab.pill_text + 26
+		end)))
 	end
 	Track(button.Activated:Connect(function()
 		self:SetTab(tab)
