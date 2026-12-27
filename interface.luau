@@ -4402,6 +4402,62 @@ local function subpixel_capsule(frame, handle, surface)
 	paint()
 	return paint
 end
+
+-- Nine slices of one circle. The slices sit on whole pixels, and the texture inside them carries the fraction.
+local function subpixel_panel(parent, color_key, z_index)
+	if not get_round_content(64) then
+		return
+	end
+	const images = {}
+	for index = 1, 9 do
+		images[index] = New("ImageLabel", {
+			BackgroundTransparency = 1,
+			ImageColor3 = Theme[color_key],
+			ResampleMode = Enum.ResamplerMode.Default,
+			ZIndex = z_index,
+			Parent = parent,
+			ThemeTag = { ImageColor3 = color_key },
+		})
+	end
+	local content
+	return function(corner, size, radius)
+		const bounds, origin = parent.AbsoluteSize, parent.AbsolutePosition
+		if bounds.X <= 0 or bounds.Y <= 0 or size.X <= 0 or size.Y <= 0 then
+			return
+		end
+		radius = math.min(radius, size.X / 2, size.Y / 2)
+		const cell = math.clamp(math.round(radius * 2 * (64 / 56) * 1.5 / 16) * 16, 16, 128)
+		const texture = get_round_content(cell)
+		if content ~= texture then
+			content = texture
+			for _, image in images do
+				image.ImageContent = texture
+			end
+		end
+		const density = cell * 0.4375 / radius
+		const function slices(first, length)
+			const last = first + length
+			const a, d = math.floor(first), math.ceil(last)
+			const b = math.min(math.ceil(first + radius), d)
+			const c = math.max(math.floor(last - radius), b)
+			return {
+				{ a, b - a, cell / 16 + (a - first) * density, (b - a) * density },
+				{ b, c - b, cell / 2 - 1, 2 },
+				{ c, d - c, cell * 0.9375 - (last - c) * density, (d - c) * density },
+			}
+		end
+		const columns, rows = slices(corner.X, size.X), slices(corner.Y, size.Y)
+		for index, image in images do
+			const column, row = columns[(index - 1) % 3 + 1], rows[(index - 1) // 3 + 1]
+			image.Visible = column[2] > 0 and row[2] > 0
+			image.Position = UDim2.fromScale((column[1] - origin.X) / bounds.X, (row[1] - origin.Y) / bounds.Y)
+			image.Size = UDim2.fromScale(column[2] / bounds.X, row[2] / bounds.Y)
+			image.ImageRectOffset = Vector2.new(column[3], row[3])
+			image.ImageRectSize = Vector2.new(column[4], row[4])
+		end
+	end
+end
+
 local function get_soft_content()
 	if round_contents.soft then
 		return round_contents.soft
@@ -14579,7 +14635,7 @@ local hotkey_row_gap = 4
 local hotkey_header_height, hotkey_row_height, hotkey_body_padding = 46, 32, 10
 local hotkey_min_width, hotkey_cap_height = 200, 24
 const hotkey_text_inset, hotkey_cap_inset = 14, 6
-const hotkey_row_rise, hotkey_grow_time = 8, 0.3
+const hotkey_row_rise, hotkey_grow_time, hotkey_close_time = 8, 0.3, 0.2
 
 function Library:CreateHotkeyPanel(opts)
 	if self.HotkeyGui then
@@ -14712,47 +14768,68 @@ function Library:CreateHotkeyPanel(opts)
 	self.HotkeyRows = rows
 	self.HotkeyScale = panelScale
 	self.HotkeyPanelWidth = panelWidth
-	local pill_width = hotkey_min_width * 0.6
-	-- The panel unfolds from a pill around its title and folds back into it. The title never moves.
-	const reveal_width = New("NumberValue", { Value = 1, Parent = surface })
-	const reveal_height = New("NumberValue", { Value = 1, Parent = surface })
-	const function place_reveal()
-		const size = UDim2.fromScale(reveal_width.Value, reveal_height.Value)
-		surface.Size = size
-		-- Rows stop at the bottom padding, clear of the rounded corners.
-		contentClip.Size = size - UDim2.fromOffset(0, hotkey_body_padding)
-		-- The rows keep their full width, so nothing inside slides while the edge moves.
-		inner.Size = UDim2.fromScale(1 / math.max(reveal_width.Value, 0.01), 0)
+	const paint_border = subpixel_panel(viewport, "WindowBorder", -1)
+	const paint_surface = subpixel_panel(viewport, "Window", 0)
+	if paint_border then
+		surface.BackgroundTransparency = 1
+		panelStroke.Enabled = false
 	end
-	reveal_width.Changed:Connect(place_reveal)
-	reveal_height.Changed:Connect(place_reveal)
-	place_reveal()
-	local width_motion, height_motion
-	function self.HotkeyReveal(show, animated, from_pill)
-		for _, motion in { width_motion or false, height_motion or false } do
-			if motion then
-				motion:Cancel()
-			end
-		end
-		width_motion, height_motion = nil, nil
-		const full = self.HotkeyTargetSize or UDim2.fromOffset(pill_width, hotkey_header_height)
-		const pill_x, pill_y = pill_width / full.X.Offset, hotkey_header_height / full.Y.Offset
-		const goal_x, goal_y = show and 1 or pill_x, show and 1 or pill_y
-		if not animated then
-			reveal_width.Value, reveal_height.Value = goal_x, goal_y
+	const reveal = New("NumberValue", { Value = 1, Parent = surface })
+	const function place_reveal()
+		const height = reveal.Value
+		contentClip.Size = UDim2.new(1, 0, height, -hotkey_body_padding)
+		surface.Size = UDim2.fromScale(1, height)
+		if not paint_border then
 			return
 		end
-		if from_pill then
-			reveal_width.Value, reveal_height.Value = pill_x, pill_y
+		const scale = GetFrameRenderScale(viewport)
+		const origin = viewport.AbsolutePosition
+		local size = viewport.AbsoluteSize * Vector2.new(1, height)
+		-- A resting panel sits on whole pixels, so its border stays sharp.
+		if height == 1 and panel.Size.X.Scale == 0 and panel.Size.Y.Scale == 0 then
+			size = Vector2.new(math.round(size.X), math.round(size.Y))
 		end
-		width_motion = SpringTween(reveal_width, { Value = goal_x }, show and 0.4 or 0.3, show and 0.8 or 1, show and 620 or 480)
-		height_motion = SpringTween(reveal_height, { Value = goal_y }, show and 0.46 or 0.26, show and 0.78 or 1, show and 380 or 760)
+		const corner = Vector2.new(math.round(origin.X), math.round(origin.Y))
+		const line = math.max(1, math.round(scale))
+		paint_border(corner, size, 26 * scale)
+		paint_surface(corner + Vector2.new(line, line), size - 2 * Vector2.new(line, line), 26 * scale - line)
+	end
+	reveal.Changed:Connect(place_reveal)
+	panel:GetPropertyChangedSignal("Size"):Connect(place_reveal)
+	for _, property in { "AbsoluteSize", "AbsolutePosition" } do
+		viewport:GetPropertyChangedSignal(property):Connect(place_reveal)
+	end
+	place_reveal()
+	local reveal_motion
+	function self.HotkeyReveal(show, animated, from_closed)
+		if reveal_motion then
+			reveal_motion:Cancel()
+			reveal_motion = nil
+		end
+		const full = self.HotkeyTargetSize and self.HotkeyTargetSize.Y.Offset or hotkey_header_height
+		const closed = math.min(1, math.max(0.35, (hotkey_header_height + 16) / full))
+		if not animated then
+			reveal.Value = show and 1 or closed
+			return
+		end
+		if from_closed then
+			reveal.Value = closed
+		end
+		if show then
+			reveal_motion = SpringTween(reveal, { Value = 1 }, 0.42, 0.76, 480)
+		else
+			-- Closing speeds up toward the title and is gone before it could stop there.
+			reveal_motion = Tween(reveal, { Value = closed }, TweenInfo.new(hotkey_close_time, Enum.EasingStyle.Quad, Enum.EasingDirection.In))
+		end
 	end
 	self.HotkeyShown = false
 	self.HotkeyCount = 0
 	-- Measuring can yield, so everything a refresh needs is ready before it.
-	pill_width = math.ceil(MeasureRenderedTextWidth(title, title.Text)) + title_inset * 2
-	self.HotkeyPanelMinWidth = math.max(hotkey_min_width, opts.Width or 0, pill_width)
+	self.HotkeyPanelMinWidth = math.max(
+		hotkey_min_width,
+		opts.Width or 0,
+		math.ceil(MeasureRenderedTextWidth(title, title.Text)) + title_inset * 2
+	)
 	return panel
 end
 
@@ -14805,6 +14882,7 @@ local function refresh_hotkeys(self)
 			return
 		end
 		self.HotkeyRefreshSignature = signature
+		const shown = self.HotkeyCount
 		self.HotkeyCount = 0
 		self.HotkeyEntryOrder = nil
 		self.HotkeyShown = false
@@ -14814,11 +14892,13 @@ local function refresh_hotkeys(self)
 		end
 		if panel.Visible and (self.HotkeyFadeGroup or panel).GroupTransparency < 1 and duration > 0 then
 			self.HotkeyFadingOut = true
+			-- Rows fade from the bottom, just ahead of the edge that closes over them.
 			for _, record in self.HotkeyRowRecords or {} do
-				Fade(record.Row, false, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+				const delay = 0.02 * math.clamp(shown - record.index, 0, 5)
+				Fade(record.Row, false, TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay))
 			end
 			self.HotkeyReveal(false, true)
-			const fadeOut = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0.16)
+			const fadeOut = TweenInfo.new(hotkey_close_time, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			TweenGroupTransparency((self.HotkeyFadeGroup or panel), 1, fadeOut, function()
 				self.HotkeyFadingOut = false
 				if not self.Destroyed and panel.Parent then
@@ -14960,11 +15040,11 @@ local function refresh_hotkeys(self)
 		end
 		if opening then
 			-- Each row appears once the unfolding panel has reached it.
-			const delay = 0.05 + 0.03 * math.min(index, 8)
+			const delay = 0.02 + 0.025 * math.min(index, 8)
 			Fade(row, false, TweenInfo.new(0), nil, true)
-			Fade(row, true, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay), nil, true)
+			Fade(row, true, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay), nil, true)
 		elseif not fresh and (reopening or not row.Visible) then
-			Fade(row, true, duration > 0 and EASE_FAST or TweenInfo.new(0), nil, true)
+			Fade(row, true, TweenInfo.new(duration > 0 and 0.1 or 0), nil, true)
 		elseif fresh then
 			const reveal = panel.Visible and duration > 0
 			if reveal then
