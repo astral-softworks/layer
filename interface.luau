@@ -9323,7 +9323,7 @@ function Window:Tab(name, icon)
 
 	if side or pill then
 		Track(button.InputBegan:Connect(Ripple(button, nil, pill and function()
-			return tab.pill_min + tab.pill_text + 26
+			return tab.pill_min + tab.pill_text + 30
 		end)))
 	end
 	Track(button.Activated:Connect(function()
@@ -10519,7 +10519,6 @@ function Window:build_pill_tabs(shell, grip)
 		control.BorderSizePixel = 0
 		Library:Tag(control, { BackgroundColor3 = "Section" })
 		Corner(control, 23)
-		Library:Tag(Stroke(control, Theme.Border, 1, 0.65), { Color = "Border" })
 		Shadow(control, nil, 0.62, 16, nil, UDim2.fromOffset(0, 4))
 	end
 
@@ -10550,7 +10549,6 @@ function Window:build_pill_tabs(shell, grip)
 		ThemeTag = { BackgroundColor3 = "Section" },
 	})
 	Corner(dock, 23)
-	Library:Tag(Stroke(dock, Theme.Border, 1, 0.65), { Color = "Border" })
 	Shadow(dock, nil, 0.62, 16, nil, UDim2.fromOffset(0, 4))
 
 	const scroll = New("ScrollingFrame", {
@@ -10572,14 +10570,30 @@ function Window:build_pill_tabs(shell, grip)
 		Parent = scroll,
 	})
 	const marker = New("Frame", {
-		BackgroundColor3 = Theme.FieldHover,
 		BorderSizePixel = 0,
 		Visible = false,
 		Parent = track,
-		ThemeTag = { BackgroundColor3 = "FieldHover" },
+		ThemeTag = { BackgroundColor3 = false },
 	})
+	const function paint_marker()
+		marker.BackgroundColor3 = Theme.Section:Lerp(Theme.Accent, 0.22)
+	end
+	Library:OnRepaint(paint_marker, marker)
+	paint_marker()
 	Corner(marker, 18)
 	self.paint_pill = subpixel_capsule(marker)
+	-- The front edge arrives before the back edge, so the highlight stretches between tabs.
+	const left_edge = New("NumberValue", { Parent = marker })
+	const right_edge = New("NumberValue", { Parent = marker })
+	local rest_width = 1
+	const function place_marker()
+		const width = math.max(0, right_edge.Value - left_edge.Value)
+		const squeeze = math.clamp((width / rest_width - 1) * 0.1, 0, 0.14)
+		marker.Position = UDim2.fromScale(left_edge.Value, squeeze / 2)
+		marker.Size = UDim2.fromScale(width, 1 - squeeze)
+	end
+	Track(left_edge.Changed:Connect(place_marker))
+	Track(right_edge.Changed:Connect(place_marker))
 	const tabs = New("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
@@ -10592,8 +10606,8 @@ function Window:build_pill_tabs(shell, grip)
 	const native = game:GetService("TweenService")
 	const follow = TweenInfo.new(0.56, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 	const actions = self.Footer and self.Footer:FindFirstChildOfClass("UIListLayout")
-	local motion, pan, resize
-	local last_width, last_left, last_size
+	local left_motion, right_motion, pan, resize
+	local last_width, last_left, last_right
 	local compact, view, small, full = false, 0, 0, 0
 
 	const function glide(object, goal, resizing)
@@ -10610,7 +10624,7 @@ function Window:build_pill_tabs(shell, grip)
 		const active = self.ActiveTab
 		const content = compact and (small + (active and active.pill_text or 0)) or full
 		const count = #self.Tabs
-		const limit = compact and 18 + 12 * view / math.max(1, full + 20 * count) or 26
+		const limit = compact and 18 + 12 * view / math.max(1, full + 20 * count) or 30
 		const spacing = math.clamp((view - content) / math.max(1, count), 12, limit)
 		local x, left, width, used = 0, 0, 0, 0
 		for index, tab in self.Tabs do
@@ -10673,19 +10687,29 @@ function Window:build_pill_tabs(shell, grip)
 		if not button or not dock.Visible then
 			return
 		end
-		const pos = UDim2.fromScale(left / basis, 0)
-		const size = UDim2.fromScale(width / basis, 1)
-		if not moving or last_left ~= pos or last_size ~= size then
-			last_left, last_size = pos, size
-			if motion then
-				motion:Cancel()
-				motion = nil
+		const from, to = left / basis, (left + width) / basis
+		if not moving or last_left ~= from or last_right ~= to then
+			const forward = from > left_edge.Value
+			last_left, last_right = from, to
+			for _, motion in { left_motion or false, right_motion or false } do
+				if motion then
+					motion:Cancel()
+				end
 			end
-			if moving then
-				motion = glide(marker, { Position = pos, Size = size }, resizing)
+			left_motion, right_motion = nil, nil
+			rest_width = to - from
+			if not moving then
+				left_edge.Value, right_edge.Value = from, to
+				place_marker()
+			elseif resizing then
+				left_motion = glide(left_edge, { Value = from }, true)
+				right_motion = glide(right_edge, { Value = to }, true)
 			else
-				marker.Position = pos
-				marker.Size = size
+				const function move_edge(edge, value, leads)
+					return SpringTween(edge, { Value = value }, leads and 0.5 or 0.6, leads and 0.8 or 0.95, leads and 380 or 210)
+				end
+				left_motion = move_edge(left_edge, from, not forward)
+				right_motion = move_edge(right_edge, to, forward)
 			end
 		end
 		marker.Visible = true
