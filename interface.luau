@@ -12517,6 +12517,7 @@ function Library:_ScheduleMiniNotificationExpiry(entry)
 end
 
 local mini_padding_x, mini_padding_y, mini_gap = 18, 9, 6
+local mini_holder_size = 340
 local mini_radius = (Theme.TextSize + 4) / 2 + mini_padding_y
 
 function Library:_ReflowMiniNotifications()
@@ -12530,7 +12531,7 @@ function Library:_ReflowMiniNotifications()
 end
 
 -- A changed target keeps the current speed, so quick changes never restart the motion.
-const function step_mini_spring(spring, damping, dt)
+const function step_mini_spring(spring, damping, stiffness, dt)
 	if spring.Value == spring.Target then
 		return
 	end
@@ -12538,7 +12539,6 @@ const function step_mini_spring(spring, damping, dt)
 		spring.Value, spring.Speed = spring.Target, 0
 		return
 	end
-	const stiffness = 380
 	const drag = 2 * damping * math.sqrt(stiffness)
 	const steps = math.ceil(dt * 240)
 	const step = dt / steps
@@ -12553,13 +12553,30 @@ end
 
 function Library:_StepMiniNotificationStack(deltaTime)
 	const dt = math.clamp(tonumber(deltaTime) or 1 / 60, 0.001, 0.1)
+	const origin, bounds = self.MiniNotificationHolder.AbsolutePosition, self.MiniNotificationHolder.AbsoluteSize
+	const scale = bounds.X / mini_holder_size
+	if scale <= 0 then
+		return
+	end
+	const center = math.round(origin.X + bounds.X / 2)
 	for _, entry in self.MiniNotifications or {} do
 		if not entry.Dead then
-			step_mini_spring(entry.Width, 0.78, dt)
-			step_mini_spring(entry.Height, 1, dt)
-			step_mini_spring(entry.Y, 1, dt)
-			const size = UDim2.fromOffset(math.max(entry.Width.Value, entry.Height.Value), entry.Height.Value)
-			const position = UDim2.new(0.5, 0, 0, entry.Y.Value)
+			step_mini_spring(entry.Width, 0.78, 380, dt)
+			step_mini_spring(entry.Height, 1, 380, dt)
+			step_mini_spring(entry.Shift, 1, 700, dt)
+			step_mini_spring(entry.Y, 1, 700, dt)
+			-- Text only draws on whole pixels. Keeping the pill on them too, with an even width, stops the text from shaking inside it.
+			const width = 2 * math.round(math.max(entry.Width.Value, entry.Height.Value) * scale / 2)
+			const height = math.round(entry.Height.Value * scale)
+			const top = math.round(origin.Y + entry.Y.Value * scale)
+			const size = UDim2.fromScale(width / bounds.X, height / bounds.Y)
+			const position = UDim2.fromScale((center - origin.X) / bounds.X, (top - origin.Y) / bounds.Y)
+			const left = -math.round(entry.Shift.Value)
+			if entry.Left ~= left or entry.TextWidth ~= entry.Text.Size.X.Offset then
+				entry.Left, entry.TextWidth = left, entry.Text.Size.X.Offset
+				entry.Text.Position = UDim2.new(0.5, left, 0, 0)
+				entry.CountText.Position = UDim2.new(0.5, left + entry.TextWidth + 10, 0, 0)
+			end
 			if entry.Frame.Size ~= size then
 				entry.Frame.Size = size
 			end
@@ -12683,7 +12700,7 @@ function Library:_EnsureTransientFeedback()
 		self.MiniNotifications = {}
 		self.DamageNumbers = {}
 		local holder = New("Frame", {
-			Size = UDim2.fromOffset(340, 0),
+			Size = UDim2.fromOffset(mini_holder_size, mini_holder_size),
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromScale(0.5, 0.66),
 			BackgroundTransparency = 1,
@@ -12912,13 +12929,15 @@ function Library:_LayoutMiniNotification(entry)
 
 		text.TextWrapped = wrapped
 		text.Size = UDim2.new(0, width, 1, 0)
-		count.Position = UDim2.fromOffset(mini_padding_x + width + 10, 0)
 		count.Size = UDim2.new(0, count_space, 1, 0)
 		entry.Width.Target = width + count_space + mini_padding_x * 2
 		entry.Height.Target = height + mini_padding_y * 2
+		entry.Shift.Target = (width + count_space) / 2
 		self:_ReflowMiniNotifications()
 		if not entry.LayoutReady then
 			entry.LayoutReady = true
+			entry.Height.Value = entry.Height.Target
+			entry.Shift.Value = entry.Shift.Target
 			Tween(text, { TextTransparency = 0 }, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
 			entry.Pulse()
 		end
@@ -12967,7 +12986,6 @@ function Library:_CreateMiniNotification(opts, duration)
 		Parent = self.MiniNotificationHolder,
 	})
 	Corner(card, mini_radius)
-	const card_scale = New("UIScale", { Scale = 0.8, Parent = card })
 	const function mini_label(value)
 		const label = Label(card, value, Theme.TextBright, Theme.TextSize, Theme.Font)
 		label.RichText = false
@@ -12976,7 +12994,6 @@ function Library:_CreateMiniNotification(opts, duration)
 		return label
 	end
 	const text = mini_label(message)
-	text.Position = UDim2.fromOffset(mini_padding_x, 0)
 	const count_text = mini_label("")
 
 	const function paint()
@@ -13006,6 +13023,7 @@ function Library:_CreateMiniNotification(opts, duration)
 		CountText = count_text,
 		Width = { Value = height, Target = height, Speed = 0 },
 		Height = { Value = height, Target = height, Speed = 0 },
+		Shift = { Value = 0, Target = 0, Speed = 0 },
 		Y = { Value = -height, Target = 0, Speed = 0 },
 		Message = message,
 		Color = opts.Color,
@@ -13024,7 +13042,6 @@ function Library:_CreateMiniNotification(opts, duration)
 			TweenInfo.new(animated and 0.2 or 0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 			on_complete
 		)
-		SpringTween(card_scale, { Scale = visible and 1 or 0.88 }, animated and 0.4 or 0, visible and 0.75 or 1, 380)
 	end
 	function entry:Destroy()
 		if self.Dead then
@@ -13045,6 +13062,7 @@ function Library:_CreateMiniNotification(opts, duration)
 		end
 		self.Closing = true
 		self.RemoveAt = os.clock() + 0.4
+		self.Width.Target -= mini_padding_x
 		local ticket = self.ExpiryTicket
 
 		task.delay(0.4, function()
