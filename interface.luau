@@ -4393,7 +4393,7 @@ local function subpixel_capsule(frame, handle)
 		end
 	end)
 	paint()
-	return paint, images
+	return paint
 end
 local function get_soft_content()
 	if round_contents.soft then
@@ -14789,7 +14789,7 @@ end
 
 local hotkey_side_padding, hotkey_key_gap = 8, 16
 local hotkey_row_gap = 4
-local hotkey_header_height, hotkey_row_height, hotkey_body_padding = 46, 36, 8
+local hotkey_header_height, hotkey_row_height, hotkey_body_padding = 46, 32, 10
 local hotkey_min_width, hotkey_cap_height = 200, 24
 const hotkey_text_inset, hotkey_cap_inset = 14, 6
 const hotkey_row_rise, hotkey_grow_time = 8, 0.3
@@ -15070,11 +15070,9 @@ local function refresh_hotkeys(self)
 		if not record then
 			local row = New("Frame", {
 				Size = UDim2.new(1, 0, 0, hotkey_row_height),
-				BackgroundTransparency = 0.25,
-				BorderSizePixel = 0,
+				BackgroundTransparency = 1,
 				Parent = rows,
 			})
-			Corner(row, hotkey_row_height / 2)
 			local cap = New("Frame", {
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, -hotkey_cap_inset, 0.5, 0),
@@ -15088,9 +15086,7 @@ local function refresh_hotkeys(self)
 			key.RichText = false
 			Corner(cap, hotkey_cap_height / 2)
 			const function paint_row()
-				const color = self:floating_color()
-				const fill = color:Lerp(Theme.Accent, 0.2)
-				row.BackgroundColor3 = color
+				const fill = self:floating_color():Lerp(Theme.Accent, 0.2)
 				cap.BackgroundColor3 = fill
 				key.TextColor3 = self:ReadableThemeColor(Theme.Accent, fill, 4.5)
 			end
@@ -15103,11 +15099,11 @@ local function refresh_hotkeys(self)
 				ClipsDescendants = true,
 				Parent = row,
 			})
-			local title = Label(labels, "", Theme.TextBright, titleSize, Theme.FontMedium)
+			local title = Label(labels, "", Theme.TextBright, titleSize, Theme.Font)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			title.RichText = false
 			self:Tag(title, { TextColor3 = "TextBright" })
-			local mode = Label(labels, "", Theme.TextDim, modeSize, Theme.FontMedium)
+			local mode = Label(labels, "", Theme.TextDim, modeSize, Theme.Font)
 			self:Tag(mode, { TextColor3 = "TextDim" })
 			record = { Row = row, Cap = cap, Key = key, Labels = labels, Title = title, Mode = mode }
 			records[entry.Getter] = record
@@ -17747,9 +17743,7 @@ function Library:cursor_hud()
 	local avatar_size, identity_gap = 44, 12
 	local header_top, title_height, subtitle_height = 14, 25, 19
 	local header_height = header_top * 2 + avatar_size
-	local meter_gap, meter_height = 6, 36
-	const meter_inset, meter_text_inset, meter_readout_width = 10, 16, 70
-	local meter_width = width - 2 * meter_inset
+	const meter_overlap = 9
 	local name_x = inset + avatar_size + identity_gap
 	local status_width = 66
 	local header_width = width - name_x - inset
@@ -17901,91 +17895,177 @@ function Library:cursor_hud()
 		skull.ZIndex = 3
 		library:Tag(skull, { ImageColor3 = "Highlight" })
 	end
-	local function meter_layer_size(ratio)
-		-- The fill never gets narrower than it is tall, so a low value is still a round dot.
-		return UDim2.new(ratio, meter_height * (1 - ratio), 1, 0)
+	-- Blends one round-ended stroke into the pixels. A flat stroke is a wave with no height.
+	const function draw_stroke(pixels, w, h, from, to, thickness, color, amplitude, wavelength, phase)
+		const half = thickness * 0.5
+		const turn = 2 * math.pi / wavelength
+		const red, green, blue = color.R * 255, color.G * 255, color.B * 255
+		for x = math.max(0, math.floor(from - half - 1)), math.min(w - 1, math.ceil(to + half + 1)) do
+			const at = x + 0.5
+			const angle = at * turn - phase
+			const center = h * 0.5 + amplitude * math.sin(angle)
+			const slope = amplitude * turn * math.cos(angle)
+			const lean = 1 / math.sqrt(1 + slope * slope)
+			const tip = at < (from + to) * 0.5 and from or to
+			const tip_center = h * 0.5 + amplitude * math.sin(tip * turn - phase)
+			const reach = half / lean + 2
+			for y = math.max(0, math.floor(center - reach)), math.min(h - 1, math.ceil(center + reach)) do
+				const dy = y + 0.5 - center
+				-- Past either end of the stroke, the nearest point is the tip itself.
+				const nearest = at + dy * slope * lean * lean
+				const distance = nearest >= from and nearest <= to and math.abs(dy) * lean
+					or math.sqrt((at - tip) ^ 2 + (y + 0.5 - tip_center) ^ 2)
+				const alpha = math.clamp(half + 0.5 - distance, 0, 1)
+				if alpha > 0 then
+					const offset = (y * w + x) * 4
+					const under = buffer.readu8(pixels, offset + 3) / 255 * (1 - alpha)
+					const total = alpha + under
+					buffer.writeu8(pixels, offset, math.round((red * alpha + buffer.readu8(pixels, offset) * under) / total))
+					buffer.writeu8(pixels, offset + 1, math.round((green * alpha + buffer.readu8(pixels, offset + 1) * under) / total))
+					buffer.writeu8(pixels, offset + 2, math.round((blue * alpha + buffer.readu8(pixels, offset + 2) * under) / total))
+					buffer.writeu8(pixels, offset + 3, math.round(total * 255))
+				end
+			end
+		end
 	end
 
-	const function fade_meter_layer(layer, images, transparency, info)
-		if not images then
-			Tween(layer, { BackgroundTransparency = transparency }, info)
-			return
-		end
-		for _, image in images do
-			Tween(image, { ImageTransparency = transparency }, info)
-		end
-	end
-
-	local function make_meter(title, tint)
+	local function make_meter(options)
 		local row = New("Frame", {
-			Size = UDim2.fromOffset(meter_width, meter_height),
-			BackgroundTransparency = 0.25,
-			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(width, options.Height),
+			BackgroundTransparency = 1,
 			Visible = false,
 			Parent = content,
 		})
-		const caption_width = meter_width - 2 * meter_text_inset - meter_readout_width
-		const label = caption(title, "TextBright", meter_text_inset, 0, caption_width, meter_height, Theme.TextSize, Theme.FontMedium, row)
-		local amount = caption("", "TextBright", meter_text_inset + caption_width, 0, meter_readout_width,
-			meter_height, Theme.TextSize + 3, Theme.FontMedium, row)
-		amount.TextXAlignment = Enum.TextXAlignment.Right
-		label.ZIndex, amount.ZIndex = 3, 3
+		-- The number sits centered under the avatar and the line starts under the name.
+		local amount = caption("", options.TextKey, inset - 6, 0, avatar_size + 12, options.Height, options.TextSize, Theme.Font, row)
+		amount.TextXAlignment = Enum.TextXAlignment.Center
 
-		local trail = New("Frame", {
-			Size = meter_layer_size(0),
-			BorderSizePixel = 0,
-			Visible = false,
+		const line = New("Frame", {
+			Position = UDim2.fromOffset(name_x, 0),
+			Size = UDim2.fromOffset(header_width, options.Height),
+			BackgroundTransparency = 1,
 			Parent = row,
 		})
-		local fill = New("Frame", {
-			Size = meter_layer_size(0),
-			BorderSizePixel = 0,
-			ZIndex = 2,
-			Parent = row,
-		})
-		const function paint_meter()
-			const color = library:floating_color()
-			row.BackgroundColor3 = color
-			trail.BackgroundColor3 = color:Lerp(Theme.Danger, 0.5)
-			fill.BackgroundColor3 = tint(color)
-		end
-		library:OnRepaint(paint_meter, row)
-		paint_meter()
-		Corner(row, meter_height / 2)
-		Corner(trail, meter_height / 2)
-		Corner(fill, meter_height / 2)
-		const _, trail_images = subpixel_capsule(trail)
-		const _, fill_images = subpixel_capsule(fill)
-		fade_meter_layer(fill, fill_images, 1, TweenInfo.new(0))
 		return {
 			Row = row,
 			Amount = amount,
 			AmountPosition = amount.Position,
-			Fill = fill,
-			FillImages = fill_images,
-			Trail = trail,
-			TrailImages = trail_images,
+			Line = line,
+			Options = options,
+			Fill = New("NumberValue", { Value = 0, Parent = row }),
+			Trail = New("NumberValue", { Value = 0, Parent = row }),
 			Max = 100,
 			Ratio = 0,
+			Phase = 0,
+			Energy = 0,
 		}
 	end
 
-	local hp = make_meter("Health", function(color)
-		if Theme.Window.G > 0.5 then
-			return color:Lerp(Theme.Accent, 0.5)
+	local hp = make_meter({
+		Height = 34, TextKey = "TextBright", TextSize = Theme.TextSize + 11,
+		Key = "Accent", Thickness = 6, Amplitude = 3.2, Wavelength = 30,
+	})
+	local armor = make_meter({
+		Height = 20, TextKey = "TextDim", TextSize = Theme.TextSize + 1,
+		Key = "TextDim", Thickness = 4, Amplitude = 0, Wavelength = 30,
+	})
+
+	const function resize_line(meter, w, h)
+		if meter.Bitmap then
+			meter.Bitmap:Destroy()
+			meter.Bitmap = nil
 		end
-		-- Pale accents turn gray on dark cards, so the bar takes the richer color of the glow.
-		return color:Lerp(library:_atmosphere_color(atmosphere_fields[2], "idle"), 0.6)
-	end)
-	local armor = make_meter("Armor", function(color)
-		return color:Lerp(Theme.TextDim, 0.25)
-	end)
+		const ok, bitmap = pcall(function()
+			return game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(w, h) })
+		end)
+		if not ok or not bitmap then
+			return false
+		end
+		meter.Image = meter.Image or New("ImageLabel", { BackgroundTransparency = 1, Parent = meter.Line })
+		meter.Image.ImageContent = Content.fromObject(bitmap)
+		meter.Bitmap, meter.Pixels = bitmap, buffer.create(w * h * 4)
+		meter.Width, meter.Height = w, h
+		return true
+	end
+
+	-- Plain bars for games that do not allow editable images.
+	const function draw_plain_line(meter)
+		if not meter.Bars then
+			meter.Bars = {}
+			for index, key in { "Track", "Danger", meter.Options.Key } do
+				const bar = New("Frame", {
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.fromScale(0, 0.5),
+					BackgroundColor3 = Theme[key],
+					BorderSizePixel = 0,
+					ZIndex = index,
+					Parent = meter.Line,
+					ThemeTag = { BackgroundColor3 = key },
+				})
+				Corner(bar, meter.Options.Thickness / 2)
+				meter.Bars[index] = bar
+			end
+		end
+		for index, value in { 1, meter.Trail.Value, meter.Fill.Value } do
+			meter.Bars[index].Size = UDim2.new(value, 0, 0, meter.Options.Thickness)
+			meter.Bars[index].Visible = value > 0
+		end
+	end
+
+	const function draw_line(meter, dt)
+		if not meter.Row.Visible then
+			return
+		end
+		if meter.Plain then
+			draw_plain_line(meter)
+			return
+		end
+		const options, area = meter.Options, meter.Line.AbsoluteSize
+		if area.X < 1 or area.Y < 1 then
+			return
+		end
+		const scale = area.X / header_width
+		const w, h = math.ceil(area.X) + 1, math.ceil(area.Y) + 1
+		if (w ~= meter.Width or h ~= meter.Height) and not resize_line(meter, w, h) then
+			meter.Plain = true
+			return
+		end
+		-- The image stays on whole pixels, so every line keeps its sharp edge.
+		const origin = meter.Line.AbsolutePosition
+		meter.Image.Position = UDim2.fromScale((math.floor(origin.X) - origin.X) / area.X, (math.floor(origin.Y) - origin.Y) / area.Y)
+		meter.Image.Size = UDim2.fromScale(w / area.X, h / area.Y)
+
+		-- A hit makes the wave taller and faster for a moment, then it settles again.
+		meter.Energy *= math.exp(-4 * dt)
+		if Library.Animations.Enabled ~= false and not GuiService.ReducedMotionEnabled then
+			meter.Phase = (meter.Phase + dt * (2.6 + 9 * meter.Energy)) % (2 * math.pi)
+		end
+		const fill, trail = meter.Fill.Value, math.max(meter.Trail.Value, meter.Fill.Value)
+		const thickness = options.Thickness * scale
+		const amplitude = options.Amplitude * scale * (1 + 0.9 * meter.Energy)
+		const wavelength = options.Wavelength * scale
+		const from, to = thickness * 0.5 + 0.5, area.X - thickness * 0.5 - 0.5
+		const length = to - from
+		const pixels = meter.Pixels
+		buffer.fill(pixels, 0, 0)
+
+		const rest = trail > 0 and from + length * trail + thickness + 4 * scale or from
+		if rest <= to then
+			draw_stroke(pixels, w, h, rest, to, thickness, Theme.Track, 0, wavelength, 0)
+		end
+		if trail > fill then
+			draw_stroke(pixels, w, h, from, from + length * trail, thickness, Theme.Danger, amplitude, wavelength, meter.Phase)
+		end
+		if fill > 0 then
+			-- The last few pixels thin out, so an emptied line fades from its own center.
+			const weight = math.min(1, fill * length / thickness + 0.25)
+			draw_stroke(pixels, w, h, from, from + length * fill, thickness * weight, Theme[options.Key], amplitude, wavelength, meter.Phase)
+		end
+		meter.Bitmap:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), pixels)
+	end
 	local meter_info = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	local readout_info = TweenInfo.new(0.19, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 	local trail_info = TweenInfo.new(0.42, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, 0.14)
-	-- An emptied bar shrinks to a dot first, then the dot fades away.
-	const fill_empty_info = TweenInfo.new(0.16, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, 0.24)
-	const trail_empty_info = TweenInfo.new(0.16, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, 0.54)
 
 	local function move_meter_trail(meter, previous_ratio)
 		if meter.LossTween then
@@ -17993,27 +18073,13 @@ function Library:cursor_hud()
 			meter.LossTween = nil
 		end
 		if previous_ratio == nil then
-			meter.Trail.Visible = false
-			meter.Trail.Size = meter_layer_size(0)
+			meter.Trail.Value = 0
 			return
 		end
 
-		local trail_start = math.max(meter.Trail.Size.X.Scale, previous_ratio, meter.Fill.Size.X.Scale)
-		meter.Trail.Size = meter_layer_size(trail_start)
-		meter.Trail.Visible = true
-		fade_meter_layer(meter.Trail, meter.TrailImages, 0, TweenInfo.new(0))
-		if meter.Ratio == 0 then
-			fade_meter_layer(meter.Trail, meter.TrailImages, 1, trail_empty_info)
-		end
-		local trail_tween = TweenService:Create(meter.Trail, trail_info, { Size = meter_layer_size(meter.Ratio) })
-		meter.LossTween = trail_tween
-		trail_tween.Completed:Once(function(playback)
-			if playback == Enum.PlaybackState.Completed and meter.LossTween == trail_tween then
-				meter.Trail.Visible = meter.Ratio == 0
-				meter.LossTween = nil
-			end
-		end)
-		trail_tween:Play()
+		meter.Trail.Value = math.max(meter.Trail.Value, previous_ratio, meter.Fill.Value)
+		meter.LossTween = TweenService:Create(meter.Trail, trail_info, { Value = meter.Ratio })
+		meter.LossTween:Play()
 	end
 
 	local function move_damage_trail()
@@ -18026,16 +18092,11 @@ function Library:cursor_hud()
 			meter.Tween:Cancel()
 			meter.Tween = nil
 		end
-		local size = meter_layer_size(meter.Ratio)
-		animate = animate and Library.Animations.Enabled ~= false
-		const empty = meter.Ratio == 0
-		fade_meter_layer(meter.Fill, meter.FillImages, empty and 1 or 0,
-			animate and empty and fill_empty_info or TweenInfo.new(0))
-		if animate and meter.Fill.Size ~= size then
-			meter.Tween = TweenService:Create(meter.Fill, meter_info, { Size = size })
+		if animate and Library.Animations.Enabled ~= false and meter.Fill.Value ~= meter.Ratio then
+			meter.Tween = TweenService:Create(meter.Fill, meter_info, { Value = meter.Ratio })
 			meter.Tween:Play()
 		else
-			meter.Fill.Size = size
+			meter.Fill.Value = meter.Ratio
 		end
 	end
 
@@ -18059,6 +18120,8 @@ function Library:cursor_hud()
 				meter.ReadoutTween = nil
 			end
 			meter.Amount.Text = readout
+			-- Long numbers shrink to stay under the avatar.
+			meter.Amount.TextSize = math.min(meter.Options.TextSize, math.floor(108 / math.max(#readout, 1)))
 			local resting = meter.AmountPosition
 			if animate and previous ~= nil and current ~= previous then
 				meter.Amount.Position = resting + UDim2.fromOffset(0, current < previous and -3 or 3)
@@ -18079,6 +18142,7 @@ function Library:cursor_hud()
 		local loss = animate and previous ~= nil and current < previous and meter.Ratio < previous_ratio
 		if loss then
 			glow:pulse(1.6)
+			meter.Energy = 1
 			move_meter_trail(meter, previous_ratio)
 		elseif previous_ratio ~= meter.Ratio or current == nil then
 			move_meter_trail(meter)
@@ -18114,19 +18178,13 @@ function Library:cursor_hud()
 
 	local function layout_card()
 		layout_header()
-		local bottom = header_height - 2
-		if hp.Row.Visible then
-			hp.Row.Position = UDim2.fromOffset(meter_inset, bottom)
-			bottom += meter_height
-		end
-		if armor.Row.Visible then
-			if hp.Row.Visible then
-				bottom += meter_gap
+		local height = header_height
+		for _, meter in { hp, armor } do
+			if meter.Row.Visible then
+				meter.Row.Position = UDim2.fromOffset(0, height - meter_overlap)
+				height += meter.Options.Height
 			end
-			armor.Row.Position = UDim2.fromOffset(meter_inset, bottom)
-			bottom += meter_height
 		end
-		local height = (hp.Row.Visible or armor.Row.Visible) and bottom + meter_inset or header_height
 		local size = UDim2.fromOffset(width, height)
 		if card.Size ~= size then
 			card.Size = size
@@ -18482,6 +18540,7 @@ function Library:cursor_hud()
 		end
 	end
 
+	local line_time = 0
 	local function render_transition(dt)
 		local transition = fade
 		if transition then
@@ -18489,6 +18548,8 @@ function Library:cursor_hud()
 				local camera = workspace.CurrentCamera
 				if camera and camera.ViewportSize.X > 1 and camera.ViewportSize.Y > 1 then
 					follow()
+					draw_line(hp, 0)
+					draw_line(armor, 0)
 					transition.AwaitFirstFrame = false
 				end
 				return
@@ -18506,6 +18567,13 @@ function Library:cursor_hud()
 			end
 		end
 		follow(dt)
+		-- Sixty redraws a second are enough, even when the game runs faster.
+		line_time += dt
+		if line_time >= 1 / 65 then
+			draw_line(hp, line_time)
+			draw_line(armor, line_time)
+			line_time = 0
+		end
 	end
 
 	local function sync_visibility()
@@ -18774,6 +18842,11 @@ function Library:cursor_hud()
 		gui:Destroy()
 		for _, bitmap in masks do
 			bitmap:Destroy()
+		end
+		for _, meter in { hp, armor } do
+			if meter.Bitmap then
+				meter.Bitmap:Destroy()
+			end
 		end
 		if library.CursorHud == self then
 			library.CursorHud = nil
