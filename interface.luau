@@ -14792,6 +14792,7 @@ local hotkey_row_gap = 4
 local hotkey_header_height, hotkey_row_height, hotkey_body_padding = 46, 36, 8
 local hotkey_min_width, hotkey_cap_height = 200, 24
 const hotkey_text_inset, hotkey_cap_inset = 14, 6
+const hotkey_row_rise, hotkey_grow_time = 8, 0.3
 
 function Library:CreateHotkeyPanel(opts)
 	if self.HotkeyGui then
@@ -15040,7 +15041,7 @@ local function refresh_hotkeys(self)
 
 	local listHeight = count * hotkey_row_height + (count - 1) * hotkey_row_gap
 	local size = UDim2.fromOffset(width, hotkey_header_height + hotkey_body_padding + listHeight)
-	-- Keep active rows in place so panel growth uncovers new rows at the bottom.
+	-- Keep active rows in place so new rows join at the bottom.
 	local previousOrder = self.HotkeyEntryOrder or {}
 	for index, entry in entries do
 		entry.Order = previousOrder[entry.Getter] or (#self.HotkeyEntries + index)
@@ -15052,14 +15053,19 @@ local function refresh_hotkeys(self)
 	self.HotkeyEntryOrder = order
 
 	local rowWidth = math.max(1, width - 2 * hotkey_side_padding)
+	-- New rows wait until the growing panel has room for them, so its edge never cuts through one.
+	const growth = size.Y.Offset - panel.AbsoluteSize.Y / math.max(self.HotkeyScale.Scale, 0.05)
+	const reveal_room = hotkey_body_padding + hotkey_row_rise
+	const reveal_delay = growth > reveal_room and hotkey_grow_time * (1 - (reveal_room / growth) ^ (1 / 3)) or 0
+	const reveal_info = TweenInfo.new(0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out, 0, false, reveal_delay)
 	for index, entry in entries do
 		order[entry.Getter] = index
 		local record = records[entry.Getter]
+		const fresh = not record
 		if not record and self.spare_hotkey then
 			record = self.spare_hotkey
 			self.spare_hotkey = nil
 			records[entry.Getter] = record
-			record.Row.Visible = true
 		end
 		if not record then
 			local row = New("Frame", {
@@ -15124,6 +15130,15 @@ local function refresh_hotkeys(self)
 			end
 			record.Destination = destination
 		end
+		if fresh then
+			const reveal = panel.Visible and duration > 0
+			if reveal then
+				row.Position = destination - UDim2.fromOffset(0, hotkey_row_rise)
+				record.Motion = Tween(row, { Position = destination }, reveal_info)
+			end
+			row.Visible = false
+			Fade(row, true, reveal and reveal_info or TweenInfo.new(0), nil, true)
+		end
 
 		if entry.unchanged and record.width == rowWidth then
 			continue
@@ -15160,7 +15175,7 @@ local function refresh_hotkeys(self)
 			else
 				record.Motion = nil
 				record.Destination = nil
-				record.Row.Visible = false
+				Fade(record.Row, false, TweenInfo.new(0))
 				self.spare_hotkey = record
 			end
 			records[getter] = nil
@@ -15204,7 +15219,7 @@ local function refresh_hotkeys(self)
 					)
 					local growing = deltaWidth < -0.01 or deltaHeight < -0.01
 					local resize = {
-						Time = growing and 0.30 or 0.20,
+						Time = growing and hotkey_grow_time or 0.20,
 						ProgressCurve = function(t)
 							return 1 - (1 - t) ^ 3
 						end,
