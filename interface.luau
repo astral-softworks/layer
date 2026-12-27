@@ -9787,7 +9787,7 @@ local function PopupOvershootInfo(scale)
 	}
 end
 
-function Library:_CreatePopupReveal(frame, radius, springPop)
+function Library:_CreatePopupReveal(frame, radius)
 	local surface = New("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -9801,64 +9801,6 @@ function Library:_CreatePopupReveal(frame, radius, springPop)
 	})
 	Corner(surface, radius)
 	SetVisual(frame, "BackgroundTransparency", 1)
-	if springPop then
-		local compact = UDim2.fromScale(0.97, 0.96)
-		local expanded = UDim2.fromScale(1, 1)
-		local initialWidth, initialHeight, peakHeight = 0.88, 0.80, 1.055
-		local peakProgress = (peakHeight - initialHeight) / (1 - initialHeight)
-		local peakTime = 0.46
-		local function smoothstep(t)
-			return t * t * (3 - 2 * t)
-		end
-		local motion, spr
-		local function stop()
-			if motion then
-				motion:Cancel()
-				motion = nil
-			end
-			if spr then
-				spr.stop(surface, "Size")
-			end
-		end
-		surface.Destroying:Once(stop)
-		return surface, function(show, info, wasVisible)
-			local goal = show and expanded or compact
-			if info.Time <= 0 then
-				stop()
-				surface.Size = goal
-				return
-			end
-			if motion then
-				motion:Cancel()
-				motion = nil
-			end
-			if show and not wasVisible then
-				stop()
-				surface.Size = UDim2.fromScale(initialWidth, initialHeight)
-				-- Drive both axes with one curve so they peak and settle together.
-				motion = Tween(surface, { Size = expanded }, {
-					Time = 0.36,
-					ProgressCurve = function(t)
-						if t <= peakTime then
-							return peakProgress * smoothstep(t / peakTime)
-						end
-						local settle = smoothstep((t - peakTime) / (1 - peakTime))
-						return peakProgress + (1 - peakProgress) * settle
-					end,
-				})
-				return
-			end
-
-			local frequency = 5.5
-			spr = spr or self:_GetSpr()
-			if spr then
-				spr.target(surface, 1, frequency, { Size = goal })
-			else
-				motion = SpringTween(surface, { Size = goal }, info.Time, 1, (2 * math.pi * frequency) ^ 2)
-			end
-		end
-	end
-
 	local scale = New("UIScale", { Scale = 1, Parent = surface })
 	local motion
 	surface.Destroying:Once(function()
@@ -14694,7 +14636,15 @@ function Library:CreateHotkeyPanel(opts)
 		BorderSizePixel = 0,
 		Parent = fadeGroup,
 	})
-	local surface, animate = self:_CreatePopupReveal(viewport, 26, true)
+	const surface = New("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Theme.Window,
+		BorderSizePixel = 0,
+		Interactable = false,
+		Parent = viewport,
+		ThemeTag = { BackgroundColor3 = "Window" },
+	})
+	Corner(surface, 26)
 	self.HotkeyFadeGroup = fadeGroup
 	local contentClip = New("Frame", {
 		Size = UDim2.fromScale(1, 1),
@@ -14704,7 +14654,6 @@ function Library:CreateHotkeyPanel(opts)
 		ZIndex = 2,
 		Parent = viewport,
 	})
-	self.HotkeyRevealSurface = animate
 	local outline = New("Frame", {
 		Position = UDim2.fromOffset(1, 1),
 		Size = UDim2.new(1, -2, 1, -2),
@@ -14763,13 +14712,47 @@ function Library:CreateHotkeyPanel(opts)
 	self.HotkeyRows = rows
 	self.HotkeyScale = panelScale
 	self.HotkeyPanelWidth = panelWidth
-	self.HotkeyPanelMinWidth = math.max(
-		hotkey_min_width,
-		opts.Width or 0,
-		math.ceil(MeasureRenderedTextWidth(title, title.Text)) + title_inset * 2
-	)
+	local pill_width = hotkey_min_width * 0.6
+	-- The panel unfolds from a pill around its title and folds back into it. The title never moves.
+	const reveal_width = New("NumberValue", { Value = 1, Parent = surface })
+	const reveal_height = New("NumberValue", { Value = 1, Parent = surface })
+	const function place_reveal()
+		const size = UDim2.fromScale(reveal_width.Value, reveal_height.Value)
+		surface.Size = size
+		-- Rows stop at the bottom padding, clear of the rounded corners.
+		contentClip.Size = size - UDim2.fromOffset(0, hotkey_body_padding)
+		-- The rows keep their full width, so nothing inside slides while the edge moves.
+		inner.Size = UDim2.fromScale(1 / math.max(reveal_width.Value, 0.01), 0)
+	end
+	reveal_width.Changed:Connect(place_reveal)
+	reveal_height.Changed:Connect(place_reveal)
+	place_reveal()
+	local width_motion, height_motion
+	function self.HotkeyReveal(show, animated, from_pill)
+		for _, motion in { width_motion or false, height_motion or false } do
+			if motion then
+				motion:Cancel()
+			end
+		end
+		width_motion, height_motion = nil, nil
+		const full = self.HotkeyTargetSize or UDim2.fromOffset(pill_width, hotkey_header_height)
+		const pill_x, pill_y = pill_width / full.X.Offset, hotkey_header_height / full.Y.Offset
+		const goal_x, goal_y = show and 1 or pill_x, show and 1 or pill_y
+		if not animated then
+			reveal_width.Value, reveal_height.Value = goal_x, goal_y
+			return
+		end
+		if from_pill then
+			reveal_width.Value, reveal_height.Value = pill_x, pill_y
+		end
+		width_motion = SpringTween(reveal_width, { Value = goal_x }, show and 0.4 or 0.3, show and 0.8 or 1, show and 620 or 480)
+		height_motion = SpringTween(reveal_height, { Value = goal_y }, show and 0.46 or 0.26, show and 0.78 or 1, show and 380 or 760)
+	end
 	self.HotkeyShown = false
 	self.HotkeyCount = 0
+	-- Measuring can yield, so everything a refresh needs is ready before it.
+	pill_width = math.ceil(MeasureRenderedTextWidth(title, title.Text)) + title_inset * 2
+	self.HotkeyPanelMinWidth = math.max(hotkey_min_width, opts.Width or 0, pill_width)
 	return panel
 end
 
@@ -14831,8 +14814,11 @@ local function refresh_hotkeys(self)
 		end
 		if panel.Visible and (self.HotkeyFadeGroup or panel).GroupTransparency < 1 and duration > 0 then
 			self.HotkeyFadingOut = true
-			local fadeOut = TweenInfo.new(duration * 0.75, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
-			self.HotkeyRevealSurface(false, fadeOut, panel.Visible)
+			for _, record in self.HotkeyRowRecords or {} do
+				Fade(record.Row, false, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+			end
+			self.HotkeyReveal(false, true)
+			const fadeOut = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0.16)
 			TweenGroupTransparency((self.HotkeyFadeGroup or panel), 1, fadeOut, function()
 				self.HotkeyFadingOut = false
 				if not self.Destroyed and panel.Parent then
@@ -14843,7 +14829,7 @@ local function refresh_hotkeys(self)
 			end)
 			return
 		end
-		self.HotkeyRevealSurface(false, TweenInfo.new(0), panel.Visible)
+		self.HotkeyReveal(false, false)
 		SetGroupTransparency((self.HotkeyFadeGroup or panel), 1)
 		panel.Visible = false
 		gui.Enabled = false
@@ -14903,6 +14889,7 @@ local function refresh_hotkeys(self)
 	const reveal_room = hotkey_body_padding + hotkey_row_rise
 	const reveal_delay = growth > reveal_room and hotkey_grow_time * (1 - (reveal_room / growth) ^ (1 / 3)) or 0
 	const reveal_info = TweenInfo.new(0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out, 0, false, reveal_delay)
+	const opening, reopening = not panel.Visible and duration > 0, self.HotkeyFadingOut
 	for index, entry in entries do
 		order[entry.Getter] = index
 		local record = records[entry.Getter]
@@ -14971,7 +14958,14 @@ local function refresh_hotkeys(self)
 			end
 			record.Destination = destination
 		end
-		if fresh then
+		if opening then
+			-- Each row appears once the unfolding panel has reached it.
+			const delay = 0.05 + 0.03 * math.min(index, 8)
+			Fade(row, false, TweenInfo.new(0), nil, true)
+			Fade(row, true, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay), nil, true)
+		elseif not fresh and (reopening or not row.Visible) then
+			Fade(row, true, duration > 0 and EASE_FAST or TweenInfo.new(0), nil, true)
+		elseif fresh then
 			const reveal = panel.Visible and duration > 0
 			if reveal then
 				row.Position = destination - UDim2.fromOffset(0, hotkey_row_rise)
@@ -15026,7 +15020,7 @@ local function refresh_hotkeys(self)
 	local sizeChanged = self.HotkeyTargetSize ~= size
 	self.HotkeyTargetSize = size
 	local fadeIn = {
-		Time = duration > 0 and 0.24 or 0,
+		Time = duration > 0 and 0.12 or 0,
 		ProgressCurve = function(t)
 			return t * t * (3 - 2 * t)
 		end,
@@ -15035,7 +15029,7 @@ local function refresh_hotkeys(self)
 		if self.HotkeyFadingOut then
 			self.HotkeyFadingOut = false
 			CancelNativeGroupTween(self.HotkeyFadeGroup)
-			self.HotkeyRevealSurface(true, fadeIn, true)
+			self.HotkeyReveal(true, duration > 0)
 			if duration > 0 then
 				TweenGroupTransparency(self.HotkeyFadeGroup, 0, fadeIn)
 			else
@@ -15088,11 +15082,11 @@ local function refresh_hotkeys(self)
 	gui.Enabled = true
 
 	if duration > 0 then
-		self.HotkeyRevealSurface(true, fadeIn, panel.Visible)
+		self.HotkeyReveal(true, true, true)
 		panel.Visible = true
 		TweenGroupTransparency(self.HotkeyFadeGroup, 0, fadeIn)
 	else
-		self.HotkeyRevealSurface(true, TweenInfo.new(0), panel.Visible)
+		self.HotkeyReveal(true, false)
 		panel.Visible = true
 		SetGroupTransparency((self.HotkeyFadeGroup or panel), 0)
 	end
