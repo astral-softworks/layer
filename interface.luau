@@ -1873,7 +1873,7 @@ AttachScrollHint = function(scroller, opts)
 
 	local function repaintFade()
 		if inline then
-			shade.BackgroundColor3 = Theme.FieldHover
+			shade.BackgroundColor3 = Theme.Field
 			return
 		end
 		const panel = hintParent()
@@ -4577,9 +4577,9 @@ local function MakeButton(parent, opts, size, order)
 	})
 	const corner = Corner(face, button_face_height / 2)
 	local text =
-		Label(face, opts.Text or "button", (LabelColor(opts, Theme.TextBright)), Theme.TextSize, Theme.FontMedium)
-	text.Size = UDim2.new(1, -12, 1, 0)
-	text.Position = UDim2.fromOffset(6, 0)
+		Label(face, opts.Text or "button", (LabelColor(opts, Theme.TextBright)), Theme.TextSize, opts.Font or Theme.FontMedium)
+	text.Size = UDim2.new(1, -8, 1, 0)
+	text.Position = UDim2.fromOffset(4, 0)
 	text.TextXAlignment = Enum.TextXAlignment.Center
 	text.TextTruncate = Enum.TextTruncate.AtEnd
 	text.ZIndex = 3
@@ -4812,7 +4812,7 @@ end
 -- GetTextSize only knows the built-in font and GetTextBoundsAsync can yield, so the island adds up character widths.
 const char_widths = {}
 task.spawn(function()
-	const label = { FontFace = Library.FontMediumFace, TextSize = 100, Font = Theme.FontMedium }
+	const label = { FontFace = Library.FontRegularFace, TextSize = 100, Font = Theme.Font }
 	const edges = MeasureRenderedTextWidth(label, "||")
 	const widths = {}
 	for code = 32, 126 do
@@ -4828,7 +4828,8 @@ local function estimate_text_width(text, size)
 	for char in string.gmatch(text, "[%z\1-\127\194-\244][\128-\191]*") do
 		width += char_widths[char] or 0.65
 	end
-	return width * size * 1.02
+	-- The interface scale rounds the text size, so the drawn text can be a little wider.
+	return width * size * 1.08
 end
 
 local function MeasureTooltipTextWidth(label, text, maxWidth)
@@ -5599,8 +5600,13 @@ function Elements:Toggle(opts)
 	end
 
 	function api:SetInputEnabled(value, dim)
-		api.Enabled = value ~= false
-		api.Dimmed = not api.Enabled and dim == true
+		const enabled = value ~= false
+		const dimmed = not enabled and dim == true
+		if api.Enabled == enabled and api.Dimmed == dimmed then
+			return api
+		end
+		api.Enabled = enabled
+		api.Dimmed = dimmed
 		hit.Visible = api.Enabled
 		local textKey = api.Dimmed and "TextDim" or "Text"
 		if not customLabel then
@@ -6462,7 +6468,7 @@ function Elements:Dropdown(opts)
 		Parent = block,
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
-	Corner(shell, row_radius)
+	local shellCorner = Corner(shell, row_radius)
 	local shellStroke = Stroke(shell, Theme.BorderSoft, 1, 1)
 	Library:Tag(shellStroke, { Color = "BorderSoft" })
 
@@ -6536,7 +6542,7 @@ function Elements:Dropdown(opts)
 	if caption then
 		Track(button:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout_value))
 		task.spawn(function()
-			caption_width = math.ceil(MeasureRenderedTextWidth(caption, caption.Text)) + 1
+			caption_width = math.ceil(MeasureRenderedTextWidth(caption, caption.Text) * 1.06) + 1
 			layout_value()
 		end)
 	end
@@ -6552,10 +6558,12 @@ function Elements:Dropdown(opts)
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
 
-	local panelTopPadding = 3 + (tonumber(opts.PanelTopPadding) or 0)
-	local panelBottomPadding = 4 + (tonumber(opts.PanelBottomPadding) or 0)
-	local panelSidePadding = 5
-	local searchHeight, searchGap = 26, 6
+	local panelTopPadding = 2 + (tonumber(opts.PanelTopPadding) or 0)
+	local panelBottomPadding = 6 + (tonumber(opts.PanelBottomPadding) or 0)
+	local panelSidePadding = 6
+	local searchHeight, searchGap = 34, 6
+	local option_height, option_gap = 34, 2
+	local open_radius = option_height / 2 + panelSidePadding
 
 	local content = New("Frame", {
 		Position = UDim2.fromOffset(panelSidePadding, panelTopPadding),
@@ -6567,21 +6575,22 @@ function Elements:Dropdown(opts)
 
 	local searchField = New("Frame", {
 		Size = UDim2.new(1, 0, 0, searchHeight),
-		BackgroundColor3 = Theme.Field,
+		BackgroundColor3 = Theme.Section,
 		BorderSizePixel = 0,
 		LayoutOrder = 1,
 		Visible = false,
 		Parent = content,
-		ThemeTag = { BackgroundColor3 = "Field" },
+		ThemeTag = { BackgroundColor3 = "Section" },
 	})
-	Corner(searchField, 13)
-	local searchStroke = Stroke(searchField, Theme.BorderSoft, 1, 0.58)
-	local searchIcon = AttachIcon(searchField, "magnifying-glass", Theme.TextDim, 12)
+	Corner(searchField, searchHeight / 2)
+	local searchStroke = Stroke(searchField, Theme.Accent, 1, 1)
+	Library:Tag(searchStroke, { Color = "Accent" })
+	local searchIcon = AttachIcon(searchField, "magnifying-glass", Theme.TextDim, 16)
 	if searchIcon then
 		searchIcon.AnchorPoint = Vector2.new(0, 0.5)
-		searchIcon.Position = UDim2.new(0, 9, 0.5, 0)
+		searchIcon.Position = UDim2.new(0, 10, 0.5, 0)
 	end
-	local textInset = searchIcon and 28 or 11
+	local textInset = searchIcon and 34 or 14
 	local searchBox = New("TextBox", {
 		Size = UDim2.new(1, -textInset - 10, 1, 0),
 		Position = UDim2.fromOffset(textInset, 0),
@@ -6590,7 +6599,7 @@ function Elements:Dropdown(opts)
 		PlaceholderText = "search",
 		PlaceholderColor3 = Theme.TextDim,
 		TextColor3 = Theme.TextBright,
-		TextSize = Theme.TextSize - 1,
+		TextSize = Theme.TextSize,
 		Font = Theme.Font,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ClearTextOnFocus = false,
@@ -6598,8 +6607,7 @@ function Elements:Dropdown(opts)
 		ThemeTag = { PlaceholderColor3 = "TextDim", TextColor3 = "TextBright" },
 	})
 	local function paintSearchFocus(focused)
-		TweenTheme(searchStroke, "Color", focused and "Accent" or "BorderSoft", EASE_FAST)
-		Tween(searchStroke, { Transparency = focused and 0.22 or 0.58 }, EASE_FAST)
+		Tween(searchStroke, { Transparency = focused and 0.4 or 1 }, EASE_FAST)
 		if searchIcon then
 			TweenTheme(searchIcon, "ImageColor3", focused and "Accent" or "TextDim", EASE_FAST)
 		end
@@ -6625,7 +6633,7 @@ function Elements:Dropdown(opts)
 		Parent = content,
 	})
 
-	List(scroller, 2)
+	List(scroller, option_gap)
 
 	local api = { Instance = block, Open = false, Options = values }
 	InlineDropdowns[shell] = api
@@ -6679,12 +6687,35 @@ function Elements:Dropdown(opts)
 		return selected == v
 	end
 
+	local function option_transparency(row)
+		if row.Picked then
+			return row.Hovered and 0.72 or 0.8
+		end
+		return row.Hovered and 0 or 1
+	end
+
 	local function paint_option(row, info)
-		local tint = row.Picked and "AccentSoft" or (row.Hovered and "FieldHover" or "Group")
-		local transparency = row.Picked and (row.Hovered and 0.62 or 0.74) or 0
-		TweenTheme(row.Button, "BackgroundColor3", tint, info)
-		Tween(row.Button, { BackgroundTransparency = transparency }, info)
-		Tween(row.Corner, { CornerRadius = UDim.new(0, row.Picked and 14 or 12) }, info)
+		if row.Picked or row.Hovered then
+			TweenTheme(row.Button, "BackgroundColor3", row.Picked and "Accent" or "FieldHover", info)
+		end
+		Tween(row.Button, { BackgroundTransparency = option_transparency(row) }, info)
+	end
+
+	local function show_check(row)
+		if row.Picked and not row.Check then
+			row.Check = AttachIcon(row.Button, "check", Theme.Accent, 16)
+			if row.Check then
+				row.Check.AnchorPoint = Vector2.new(1, 0.5)
+				row.Check.Position = UDim2.new(1, -10, 0.5, 0)
+				Library:Tag(row.Check, { ImageColor3 = "Accent" })
+				if openingRevealPending then
+					SetVisual(row.Check, "ImageTransparency", 1)
+				end
+			end
+		end
+		if row.Check then
+			row.Check.Visible = row.Picked
+		end
 	end
 
 	local function refresh(repaint, colors_only)
@@ -6735,7 +6766,7 @@ function Elements:Dropdown(opts)
 			end
 			if repaint or row.Picked ~= picked then
 				row.Picked = picked
-				row.Check.Visible = picked
+				show_check(row)
 				paint_option(row, EASE_FAST)
 			end
 			if repaint or row.TextKey ~= rowKey then
@@ -6751,7 +6782,7 @@ function Elements:Dropdown(opts)
 	end
 
 	local function calculateHeight(shown)
-		local rowContentHeight = math.max(shown, 1) * 30 + math.max(shown - 1, 0) * 2
+		local rowContentHeight = math.max(shown, 1) * option_height + math.max(shown - 1, 0) * option_gap
 		local rowsHeight = math.min(rowContentHeight, opts.MaxHeight or 190)
 		-- The scroll hint is a sibling, so both need the same explicit viewport origin.
 		local searchSpace = searchField.Visible and searchHeight + searchGap or 0
@@ -6800,11 +6831,13 @@ function Elements:Dropdown(opts)
 		local info = TweenInfo.new(duration or 0.14, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 		for _, row in rows do
 			if row.Button.Visible then
-				for _, label in { row.Text, row.Check } do
-					local tween = Tween(label, { TextTransparency = alpha }, info)
-					if tween then
-						table.insert(optionFadeTweens, tween)
-					end
+				table.insert(optionFadeTweens, Tween(row.Text, { TextTransparency = alpha }, info))
+				if row.Check then
+					table.insert(optionFadeTweens, Tween(row.Check, { ImageTransparency = alpha }, info))
+				end
+				if row.Picked then
+					const goal = { BackgroundTransparency = math.max(alpha, option_transparency(row)) }
+					table.insert(optionFadeTweens, Tween(row.Button, goal, info))
 				end
 			end
 		end
@@ -6899,7 +6932,10 @@ function Elements:Dropdown(opts)
 			if shell.Size.Y.Offset <= toggle_row_height then
 				for _, row in rows do
 					SetVisual(row.Text, "TextTransparency", 1)
-					SetVisual(row.Check, "TextTransparency", 1)
+					if row.Check then
+						SetVisual(row.Check, "ImageTransparency", 1)
+					end
+					SetVisual(row.Button, "BackgroundTransparency", 1)
 				end
 				if searchField.Visible then
 					SetVisual(searchBox, "TextTransparency", 1)
@@ -6908,8 +6944,9 @@ function Elements:Dropdown(opts)
 			if shellColorTween then
 				shellColorTween:Cancel()
 			end
-			Library:Tag(shell, { BackgroundColor3 = "FieldHover" })
-			shellColorTween = Tween(shell, { BackgroundColor3 = Theme.FieldHover }, EASE_FAST)
+			Library:Tag(shell, { BackgroundColor3 = "Field" })
+			shellColorTween = Tween(shell, { BackgroundColor3 = Theme.Field }, EASE_FAST)
+			Tween(shellCorner, { CornerRadius = UDim.new(0, open_radius) }, info)
 			rotateArrow(true, immediate)
 			resizeShell(openHeight, info)
 		else
@@ -6918,6 +6955,7 @@ function Elements:Dropdown(opts)
 			end
 			Library:Tag(shell, { BackgroundColor3 = "Field" })
 			shellColorTween = Tween(shell, { BackgroundColor3 = Theme.Field }, EASE_FAST)
+			Tween(shellCorner, { CornerRadius = UDim.new(0, row_radius) }, info)
 			rotateArrow(false, immediate)
 			for _, row in rows do
 				if row.Hovered then
@@ -6957,36 +6995,28 @@ function Elements:Dropdown(opts)
 				continue
 			end
 			local item = New("TextButton", {
-				Size = UDim2.new(1, 0, 0, 30),
-				BackgroundColor3 = Theme.Group,
+				Size = UDim2.new(1, 0, 0, option_height),
+				BackgroundColor3 = Theme.FieldHover,
+				BackgroundTransparency = 1,
 				AutoButtonColor = false,
 				Text = "",
 				BorderSizePixel = 0,
 				LayoutOrder = i,
 				Parent = scroller,
-				ThemeTag = { BackgroundColor3 = "Group" },
+				ThemeTag = { BackgroundColor3 = "FieldHover" },
 			})
+			Corner(item, option_height / 2)
 			local label = Label(item, option_text, Theme.Text)
-			label.Position = UDim2.fromOffset(8, 0)
-			label.Size = UDim2.new(1, -33, 1, 0)
+			label.Position = UDim2.fromOffset(12, 0)
+			label.Size = UDim2.new(1, -44, 1, 0)
 			label.TextTruncate = Enum.TextTruncate.AtEnd
 			label.RichText = false
-			local check = Label(item, "✓", Theme.Accent, Theme.TextSize, Theme.FontMedium)
-			check.AnchorPoint = Vector2.new(1, 0)
-			check.Position = UDim2.new(1, -7, 0, 0)
-			check.Size = UDim2.new(0, 14, 1, 0)
-			check.TextXAlignment = Enum.TextXAlignment.Center
-			check.Visible = false
-			Library:Tag(check, { TextColor3 = "Accent" })
 			if openingRevealPending then
 				label.TextTransparency = 1
-				check.TextTransparency = 1
 			end
 			local row = {
 				Button = item,
 				Text = label,
-				Check = check,
-				Corner = Corner(item, 12),
 				Hovered = false,
 				SearchText = type(v) == "string" and string.lower(v) or nil,
 			}
@@ -7199,9 +7229,8 @@ function Elements:Dropdown(opts)
 			shellColorTween:Cancel()
 			shellColorTween = nil
 		end
-		local shellKey = api.Open and "FieldHover" or "Field"
-		Library:Tag(shell, { BackgroundColor3 = shellKey })
-		SetVisual(shell, "BackgroundColor3", Theme[shellKey])
+		Library:Tag(shell, { BackgroundColor3 = "Field" })
+		SetVisual(shell, "BackgroundColor3", Theme.Field)
 		SetVisual(panel, "BackgroundColor3", Theme.Field)
 	end, shell)
 
@@ -16542,7 +16571,7 @@ function Library:CreateWatermark(opts)
 		scale:GetPropertyChangedSignal("Scale"):Connect(schedule)
 	end
 
-	local textLabel = Label(panel, "", Theme.Text, Theme.TextSize - 1, Theme.FontMedium)
+	local textLabel = Label(panel, "", Theme.Text, Theme.TextSize - 1, Theme.Font)
 	textLabel.Visible = false
 	textLabel.ZIndex = 10
 	textLabel.Size = UDim2.fromOffset(1, 1)
@@ -16670,7 +16699,7 @@ function Library:CreateWatermark(opts)
 		attach_editable_icon(logo, watermarkLogoAsset, watermarkLogoPaths, false, { 140, 196, 255 })
 	end
 
-	local brand = Label(content, "", Theme.Accent, Theme.TextSize, Theme.FontMedium)
+	local brand = Label(content, "", Theme.Accent, Theme.TextSize, Theme.Font)
 	brand.Position = UDim2.fromOffset(watermarkBrandInset, 0)
 	brand.Size = UDim2.new(1, -watermarkBrandInset, 1, 0)
 	brand.RichText = true
@@ -16697,7 +16726,7 @@ function Library:CreateWatermark(opts)
 		Visible = false,
 		Parent = feedback,
 	})
-	local activityName = Label(message, "", Theme.TextBright, Theme.TextSize, Theme.FontMedium)
+	local activityName = Label(message, "", Theme.TextBright, Theme.TextSize, Theme.Font)
 	activityName.Parent = panel
 	activityName.AnchorPoint = Vector2.new(0, 0.5)
 	activityName.Size = UDim2.fromOffset(1, watermarkHeight)
@@ -16706,7 +16735,7 @@ function Library:CreateWatermark(opts)
 	activityName.TextTruncate = Enum.TextTruncate.AtEnd
 	self:Tag(activityName, { TextColor3 = "TextBright" })
 
-	local stateLabel = Label(message, "", Theme.Accent, Theme.TextSize - 1, Theme.FontMedium)
+	local stateLabel = Label(message, "", Theme.Accent, Theme.TextSize - 1, Theme.Font)
 	stateLabel.AnchorPoint = Vector2.new(1, 0.5)
 	stateLabel.Position = UDim2.fromScale(1, 0.5)
 	stateLabel.Size = UDim2.fromOffset(46, watermarkStateHeight)
@@ -16717,7 +16746,7 @@ function Library:CreateWatermark(opts)
 	self:Tag(stateLabel, { BackgroundColor3 = "FieldHover" })
 	Corner(stateLabel, watermarkStateHeight / 2)
 
-	local amount = Label(message, "", Theme.TextBright, Theme.TextSize - 1, Theme.FontMedium)
+	local amount = Label(message, "", Theme.TextBright, Theme.TextSize - 1, Theme.Font)
 	amount.AnchorPoint = Vector2.new(1, 0.5)
 	amount.Position = UDim2.fromScale(1, 0.5)
 	amount.TextXAlignment = Enum.TextXAlignment.Right
@@ -16759,7 +16788,7 @@ function Library:CreateWatermark(opts)
 	})
 	Corner(stats, 17)
 	self:Tag(Stroke(stats, Theme.WindowBorder, 1.5, 0.2), { Color = "WindowBorder" })
-	local statsText = Label(stats, "", Theme.Text, Theme.TextSize - 1, Theme.FontMedium)
+	local statsText = Label(stats, "", Theme.Text, Theme.TextSize - 1, Theme.Font)
 	statsText.Position = UDim2.fromOffset(14, 0)
 	statsText.Size = UDim2.new(1, -28, 1, 0)
 	statsText.TextXAlignment = Enum.TextXAlignment.Center
@@ -17241,6 +17270,18 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 	end
 
 	local initialLayout = measure()
+	local show_layout
+	-- The estimate is instant. The exact width can arrive a moment later.
+	task.spawn(function()
+		const exact = math.ceil(MeasureRenderedTextWidth(activity.Name, title) * 1.06)
+		if exact > labelWidth and isCurrent() then
+			labelWidth = exact
+			initialLayout = measure()
+			if show_layout then
+				show_layout(initialLayout, false)
+			end
+		end
+	end)
 
 	local showsOutgoing = animate and activity.Frame.Visible and activity.Content.Visible
 	local contentFade = Fades[activity.Content]
@@ -17306,7 +17347,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 					local badge = activity.StateBadge
 					if not badge then
 						local function makeLabel(text, colorKey)
-							local label = Label(activity.State, text, Theme[colorKey], activity.State.TextSize, Theme.FontMedium)
+							local label = Label(activity.State, text, Theme[colorKey], activity.State.TextSize, Theme.Font)
 							label.Size = UDim2.fromScale(1, 1)
 							label.TextXAlignment = Enum.TextXAlignment.Center
 							label.Visible = false
@@ -17341,6 +17382,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		end
 
 		render(initialLayout, true)
+		show_layout = render
 		const halo = activity.halo
 		if halo and not animate and activity.halo_sweep then
 			self:_stop_island_glow()
@@ -17601,9 +17643,9 @@ function Library:RefreshWatermark()
 			statsText.Text = object.SubName
 		end
 		local sample = table.concat(samples, " · ")
-		if sample ~= self.WatermarkStatsSample or self.stats_size ~= statsText.TextSize or self.stats_font ~= Theme.FontMedium then
+		if sample ~= self.WatermarkStatsSample or self.stats_size ~= statsText.TextSize or self.stats_font ~= Theme.Font then
 			self.stats_size = statsText.TextSize
-			self.stats_font = Theme.FontMedium
+			self.stats_font = Theme.Font
 			self.WatermarkStatsSample = sample
 			self.WatermarkStatsWidth = math.ceil(estimate_text_width(sample, statsText.TextSize)) + 28
 		end
@@ -19715,126 +19757,11 @@ function Library:PlayerMenu(opts)
 	local refreshPlayerMenuLayout = function() end
 	local paintRelation = function() end
 
-	local actionButtonStates = {}
-
-	local function actionButton(parent, text, order, callback, buttonWidth, connectionBucket)
-		local button = New("TextButton", {
-			Size = UDim2.fromOffset(buttonWidth or 54, 28),
-			BackgroundTransparency = 1,
-			AutoButtonColor = false,
-			Text = "",
-			BorderSizePixel = 0,
-			LayoutOrder = order,
-			Parent = parent,
-		})
-
-		local visual = New("Frame", {
-			Size = UDim2.fromScale(1, 1),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			BackgroundColor3 = Theme.Field,
-			BorderSizePixel = 0,
-			Parent = button,
-			ThemeTag = { BackgroundColor3 = "Field" },
-		})
-		Corner(visual, 14)
-		local visualStroke = Stroke(visual, Theme.Border, 1, 1)
-
-		local buttonText = Label(visual, text, Theme.Text, playerTextSize, Theme.Font)
-		buttonText.Size = UDim2.fromScale(1, 1)
-		buttonText.TextXAlignment = Enum.TextXAlignment.Center
-		buttonText.TextTruncate = Enum.TextTruncate.AtEnd
-		applyInspectorNativeFont(buttonText)
-
-		local enabled = true
-		local hovered = false
-		buttonText.ZIndex = 3
-		local ripple = Ripple(visual)
-		connect(button.InputBegan, function(input)
-			if enabled then
-				ripple(input)
-			end
-		end, (connectionBucket or api.RowConnections))
-
-		local function applyVisual(animate)
-			local backgroundKey = enabled and hovered and IsInteractive(button) and "FieldHover"
-				or (enabled and "Field" or "Section")
-			local textKey = enabled and "TextBright" or "TextDim"
-			local strokeKey = enabled and "Border" or "BorderSoft"
-			local strokeTransparency = enabled and 1 or 0.35
-
-			Library:Tag(visual, { BackgroundColor3 = backgroundKey })
-			Library:Tag(buttonText, { TextColor3 = textKey })
-			Library:Tag(visualStroke, { Color = strokeKey })
-
-			if animate then
-				Tween(visual, { BackgroundColor3 = Theme[backgroundKey] }, EASE_FAST)
-				Tween(buttonText, { TextColor3 = Theme[textKey] }, EASE_FAST)
-				Tween(visualStroke, { Color = Theme[strokeKey], Transparency = strokeTransparency }, EASE_FAST)
-			else
-				SetVisual(visual, "BackgroundColor3", Theme[backgroundKey])
-				SetVisual(buttonText, "TextColor3", Theme[textKey])
-				SetVisual(visualStroke, "Color", Theme[strokeKey])
-				SetVisual(visualStroke, "Transparency", strokeTransparency)
-			end
-		end
-
-		local function setEnabled(state)
-			if enabled == (state ~= false) and button.Active == enabled then
-				return
-			end
-			enabled = state ~= false
-			button.Active = enabled
-			pcall(function()
-				button.Interactable = enabled
-			end)
-			if not enabled then
-				hovered = false
-			end
-			applyVisual(true)
-		end
-
-		actionButtonStates[button] = { SetEnabled = setEnabled }
-		const function reset()
-			HoverResets[button] = nil
-			hovered = false
-			applyVisual(false)
-		end
-		connect(button.Destroying, function()
-			HoverResets[button] = nil
-		end, (connectionBucket or api.RowConnections))
-
-		connect(button.MouseLeave, function()
-			HoverResets[button] = nil
-			hovered = false
-			applyVisual(true)
-		end, (connectionBucket or api.RowConnections))
-		connect(button.MouseEnter, function()
-			if not enabled or not IsInteractive(button) then
-				return
-			end
-			HoverResets[button] = reset
-			hovered = true
-			applyVisual(true)
-		end, (connectionBucket or api.RowConnections))
-		Library:OnRepaint(function()
-			applyVisual(false)
-		end, button)
-		connect(button.Activated, function()
-			if not enabled then
-				return
-			end
-			Library:_play_click()
-			callback()
-		end, (connectionBucket or api.RowConnections))
+	local function actionButton(parent, text, callback)
+		const button = Elements.Button({ Container = parent }, { Text = text, Font = Theme.Font, Callback = callback })
+		button.Instance.Size = UDim2.new(1, -4, 0, button_slot_height)
+		button.Instance.Position = UDim2.fromOffset(2, 0)
 		return button
-	end
-
-	local function setActionButtonEnabled(button, state)
-		local data = actionButtonStates[button]
-		if data then
-			data.SetEnabled(state)
-		end
 	end
 
 	local detailContentX = 14
@@ -19894,7 +19821,6 @@ function Library:PlayerMenu(opts)
 		Options = { "neutral", "friendly", "enemy" },
 		Default = "neutral",
 		Search = false,
-		MaxHeight = 94,
 		Callback = function(relation)
 			local player = api.Selected
 			if player then
@@ -19903,6 +19829,12 @@ function Library:PlayerMenu(opts)
 		end,
 	})
 
+	-- The open list covers the toggles, so an outline in the panel color keeps them apart.
+	const relationStroke = detailRelationDropdown.Instance:FindFirstChildOfClass("Frame"):FindFirstChildOfClass("UIStroke")
+	relationStroke.Color = Theme.Section
+	relationStroke.Thickness = 5
+	relationStroke.Transparency = 0
+	Library:Tag(relationStroke, { Color = "Section" })
 	detailRelationDropdown.Instance.Size = UDim2.new(1, -4, 0, toggle_row_height)
 	detailRelationDropdown.Instance.Position = UDim2.fromOffset(2, 2)
 
@@ -19982,7 +19914,7 @@ function Library:PlayerMenu(opts)
 	end
 
 	local detailActions = New("Frame", {
-		Size = UDim2.new(1, 4 - 2 * detailContentX, 0, 32),
+		Size = UDim2.new(1, 4 - 2 * detailContentX, 0, button_slot_height),
 		Position = UDim2.fromOffset(detailContentX - 2, detailActionY),
 		BackgroundTransparency = 1,
 		Parent = detailPanel,
@@ -19992,9 +19924,9 @@ function Library:PlayerMenu(opts)
 	detailActionList.VerticalAlignment = Enum.VerticalAlignment.Center
 
 	local function detailActionSlot(width, order)
-		local fraction = width / (62 + 62 + 116 + 86)
+		local fraction = width / (58 + 58 + 124 + 86)
 		local slot = New("Frame", {
-			Size = UDim2.new(fraction, -3 * detailActionGap * fraction, 0, 32),
+			Size = UDim2.new(fraction, -3 * detailActionGap * fraction, 1, 0),
 			BackgroundTransparency = 1,
 			LayoutOrder = order,
 			Parent = detailActions,
@@ -20003,28 +19935,22 @@ function Library:PlayerMenu(opts)
 		return slot
 	end
 
-	local gotoReveal = detailActionSlot(62, 1)
-	local gotoButton = actionButton(gotoReveal, "goto", 1, function()
+	local gotoReveal = detailActionSlot(58, 1)
+	local gotoButton = actionButton(gotoReveal, "goto", function()
 		if api.Selected then
 			api:TeleportTo(api.Selected)
 		end
-	end, 62, api.Connections)
-	gotoButton.Size = UDim2.new(1, -4, 0, 28)
-	gotoButton.Position = UDim2.fromOffset(2, 6)
-	gotoButton.LayoutOrder = 0
+	end)
 
-	local bringReveal = detailActionSlot(62, 2)
-	local bringButton = actionButton(bringReveal, "bring", 1, function()
+	local bringReveal = detailActionSlot(58, 2)
+	local bringButton = actionButton(bringReveal, "bring", function()
 		if api.Selected then
 			api:Bring(api.Selected)
 		end
-	end, 62, api.Connections)
-	bringButton.Size = UDim2.new(1, -4, 0, 28)
-	bringButton.Position = UDim2.fromOffset(2, 6)
-	bringButton.LayoutOrder = 0
+	end)
 
-	local copyReveal = detailActionSlot(116, 3)
-	local copyButton = actionButton(copyReveal, "copy username", 1, function()
+	local copyReveal = detailActionSlot(124, 3)
+	local copyButton = actionButton(copyReveal, "copy username", function()
 		local player = api.Selected
 		if not player then
 			return
@@ -20041,13 +19967,10 @@ function Library:PlayerMenu(opts)
 			Style = copied and "success" or "info",
 			Duration = 2,
 		})
-	end, 116, api.Connections)
-	copyButton.Size = UDim2.new(1, -4, 0, 28)
-	copyButton.Position = UDim2.fromOffset(2, 6)
-	copyButton.LayoutOrder = 0
+	end)
 
 	local copyIdReveal = detailActionSlot(86, 4)
-	local copyIdButton = actionButton(copyIdReveal, "copy id", 1, function()
+	local copyIdButton = actionButton(copyIdReveal, "copy id", function()
 		local player = api.Selected
 		if not player then
 			return
@@ -20065,10 +19988,7 @@ function Library:PlayerMenu(opts)
 			Style = copied and "success" or "info",
 			Duration = 2,
 		})
-	end, 86, api.Connections)
-	copyIdButton.Size = UDim2.new(1, -4, 0, 28)
-	copyIdButton.Position = UDim2.fromOffset(2, 6)
-	copyIdButton.LayoutOrder = 0
+	end)
 
 	local function setSelectedPlayerAvailable(available)
 		available = available == true
@@ -20089,8 +20009,8 @@ function Library:PlayerMenu(opts)
 		local inputEnabled = available and not detailRelationDropdown.Open
 		loopGotoToggle:SetInputEnabled(inputEnabled, not available)
 		viewToggle:SetInputEnabled(inputEnabled, not available)
-		setActionButtonEnabled(gotoButton, available)
-		setActionButtonEnabled(bringButton, available)
+		gotoButton:SetEnabled(available)
+		bringButton:SetEnabled(available)
 	end
 
 	local function getHumanoid(player)
@@ -20942,7 +20862,6 @@ function Library:PlayerMenu(opts)
 		detailIdentity, detailRelationReveal, detailTogglesReveal,
 		gotoReveal, bringReveal, copyReveal, copyIdReveal,
 	}
-	local detailButtons = { gotoButton, bringButton, copyButton, copyIdButton }
 
 	refreshPlayerMenuLayout = function(animated)
 		local hasSelection = api.Selected ~= nil
@@ -20987,9 +20906,6 @@ function Library:PlayerMenu(opts)
 			detailPanel.Interactable = hasSelection
 			detailRelationReveal.Position = UDim2.new(1, -10, 0, 12)
 			detailTogglesReveal.Position = UDim2.fromOffset(detailContentX, detailToggleY)
-			for _, button in detailButtons do
-				button.Position = UDim2.fromOffset(2, 2)
-			end
 
 			if animate and detailPanel.Visible then
 				local shell = TweenService:Create(detailPanel, shellInfo, {
