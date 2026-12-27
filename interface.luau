@@ -5439,36 +5439,15 @@ end
 local switch_width, switch_height = 40, 24
 local thumb_inset = 12
 
-function Elements:Toggle(opts)
-	opts = opts or {}
-	local flag = FlagOf(opts, self)
-	local state = opts.Default == true
-	local label_inset = switch_width + 10
-
-	local row = New("Frame", {
-		Size = UDim2.new(1, 0, 0, toggle_row_height),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Parent = self.Container,
-	})
-	fill_row(row, 6)
-
-	local hit = New("TextButton", {
-		Position = UDim2.fromOffset(-row_inset, 0),
-		Size = UDim2.new(0, label_inset + row_inset, 1, 0),
-		BackgroundTransparency = 1,
-		Text = "",
-		AutoButtonColor = false,
-		Parent = row,
-	})
-
+-- Toggles and the island share this switch.
+local function Switch(parent, state)
 	local box = New("Frame", {
 		Size = UDim2.fromOffset(switch_width, switch_height),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
 		BackgroundColor3 = state and Theme.Accent or Theme.Track,
 		BorderSizePixel = 0,
-		Parent = row,
+		Parent = parent,
 		ThemeTag = { BackgroundColor3 = state and "Accent" or "Track" },
 	})
 	Corner(box, switch_height / 2)
@@ -5521,6 +5500,79 @@ function Elements:Toggle(opts)
 		Track(fill:GetPropertyChangedSignal("Size"):Connect(paint_thumb))
 		paint_thumb()
 	end
+
+	const switch = { Box = box }
+	local paintedState
+	function switch.Paint(state, info, dimmed)
+		local track_key = state and "Accent" or "Track"
+		local thumb_key = thumb_color_key(state)
+		TweenTheme(box, "BackgroundColor3", track_key, info)
+		Tween(box, { BackgroundTransparency = dimmed and 0.38 or 0 }, info)
+		if disc then
+			TweenTheme(thumb, "ImageColor3", thumb_key, info)
+		else
+			TweenTheme(fill, "BackgroundColor3", thumb_key, info)
+		end
+		if paintedState == state then
+			return
+		end
+		const animated = paintedState ~= nil and info.Time > 0 and Library.Animations.Enabled ~= false
+		paintedState = state
+		const goal = { Position = UDim2.fromScale(state and 1 - thumbInsetScale or thumbInsetScale, 0.5) }
+		const spr = animated and Library:_GetSpr()
+		if spr then
+			-- The spring keeps its speed when the switch is flipped back mid-way.
+			spr.target(fill, 0.7, 3, goal)
+		elseif animated then
+			SpringTween(fill, goal, 0.46, 0.7, 355)
+		else
+			if Library.Addons.Spr then
+				Library.Addons.Spr.stop(fill, "Position")
+			end
+			fill.Position = goal.Position
+		end
+	end
+
+	function switch.Press(pressed)
+		const size = pressed and thumbScale * 0.82 or thumbScale
+		if fill.Size.Y.Scale == size then
+			return
+		end
+		const goal = { Size = UDim2.fromScale(size, size) }
+		if pressed then
+			Tween(fill, goal, TweenInfo.new(0.12))
+		else
+			SpringTween(fill, goal, 0.45, 0.5, 420)
+		end
+	end
+
+	return switch
+end
+
+function Elements:Toggle(opts)
+	opts = opts or {}
+	local flag = FlagOf(opts, self)
+	local state = opts.Default == true
+	local label_inset = switch_width + 10
+
+	local row = New("Frame", {
+		Size = UDim2.new(1, 0, 0, toggle_row_height),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = self.Container,
+	})
+	fill_row(row, 6)
+
+	local hit = New("TextButton", {
+		Position = UDim2.fromOffset(-row_inset, 0),
+		Size = UDim2.new(0, label_inset + row_inset, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		Parent = row,
+	})
+
+	const switch = Switch(row, state)
 
 	local labelColor, customLabel = LabelColor(opts, Theme.Text)
 	local text = Label(row, opts.Text or "toggle", labelColor, Theme.TextSize, Theme.Font)
@@ -5616,38 +5668,8 @@ function Elements:Toggle(opts)
 	local pickerCount = 0
 	local api = { Instance = row, State = state, Pickers = {} }
 
-	local paintedState
-
 	local function paint_switch(info)
-		local dimmed = api.Enabled == false and api.Dimmed == true
-		local track_key = state and "Accent" or "Track"
-		local thumb_key = thumb_color_key(state)
-		TweenTheme(box, "BackgroundColor3", track_key, info)
-		Tween(box, { BackgroundTransparency = dimmed and 0.38 or 0 }, info)
-		if disc then
-			TweenTheme(thumb, "ImageColor3", thumb_key, info)
-		else
-			TweenTheme(fill, "BackgroundColor3", thumb_key, info)
-		end
-
-		if paintedState ~= state then
-			const animated = paintedState ~= nil and info.Time > 0 and Library.Animations.Enabled ~= false
-			local x = state and 1 - thumbInsetScale or thumbInsetScale
-			const goal = { Position = UDim2.fromScale(x, 0.5) }
-			const spr = animated and Library:_GetSpr()
-			if spr then
-				-- The spring keeps its speed when the switch is flipped back mid-way.
-				spr.target(fill, 0.7, 3, goal)
-			elseif animated then
-				SpringTween(fill, goal, 0.46, 0.7, 355)
-			else
-				if Library.Addons.Spr then
-					Library.Addons.Spr.stop(fill, "Position")
-				end
-				fill.Position = goal.Position
-			end
-			paintedState = state
-		end
+		switch.Paint(state, info, api.Enabled == false and api.Dimmed == true)
 	end
 
 	Library:OnRepaint(function()
@@ -5717,31 +5739,19 @@ function Elements:Toggle(opts)
 		end
 	end
 
-	const function press_thumb(pressed)
-		const size = pressed and thumbScale * 0.82 or thumbScale
-		if fill.Size.Y.Scale == size then
-			return
-		end
-		const goal = { Size = UDim2.fromScale(size, size) }
-		if pressed then
-			Tween(fill, goal, TweenInfo.new(0.12))
-		else
-			SpringTween(fill, goal, 0.45, 0.5, 420)
-		end
-	end
 	-- A key tap can be shorter than the squeeze, so the thumb is let go on a timer.
 	const function tap_thumb()
-		press_thumb(true)
-		task.delay(0.12, press_thumb, false)
+		switch.Press(true)
+		task.delay(0.12, switch.Press, false)
 	end
 	Track(hit.MouseButton1Down:Connect(function()
 		if api.Enabled ~= false then
-			press_thumb(true)
+			switch.Press(true)
 		end
 	end))
 	Track(hit.InputBegan:Connect(Ripple(row)))
 	Track(hit.MouseButton1Up:Connect(function()
-		press_thumb(false)
+		switch.Press(false)
 	end))
 	Track(hit.Activated:Connect(function()
 		if api.Enabled == false then
@@ -5760,7 +5770,7 @@ function Elements:Toggle(opts)
 		Tween(text, { TextColor3 = Theme.TextBright }, EASE_FAST)
 	end))
 	Track(hit.MouseLeave:Connect(function()
-		press_thumb(false)
+		switch.Press(false)
 		TweenTheme(row, "BackgroundColor3", "Field", EASE_FAST)
 		if customLabel then
 			return
@@ -15198,6 +15208,75 @@ function Library:Hotkeys(opts)
 	return panel
 end
 
+-- Blends one round-ended stroke into the pixels. A flat stroke is a wave with no height.
+const function draw_wave(pixels, w, h, from, to, thickness, color, amplitude, wavelength, phase)
+	const half = thickness * 0.5
+	const turn = 2 * math.pi / wavelength
+	const red, green, blue = color.R * 255, color.G * 255, color.B * 255
+	for x = math.max(0, math.floor(from - half - 1)), math.min(w - 1, math.ceil(to + half + 1)) do
+		const at = x + 0.5
+		const angle = at * turn - phase
+		const center = h * 0.5 + amplitude * math.sin(angle)
+		const slope = amplitude * turn * math.cos(angle)
+		const lean = 1 / math.sqrt(1 + slope * slope)
+		const tip = at < (from + to) * 0.5 and from or to
+		const tip_center = h * 0.5 + amplitude * math.sin(tip * turn - phase)
+		const reach = half / lean + 2
+		for y = math.max(0, math.floor(center - reach)), math.min(h - 1, math.ceil(center + reach)) do
+			const dy = y + 0.5 - center
+			-- Past either end of the stroke, the nearest point is the tip itself.
+			const nearest = at + dy * slope * lean * lean
+			const distance = nearest >= from and nearest <= to and math.abs(dy) * lean
+				or math.sqrt((at - tip) ^ 2 + (y + 0.5 - tip_center) ^ 2)
+			const alpha = math.clamp(half + 0.5 - distance, 0, 1)
+			if alpha > 0 then
+				const offset = (y * w + x) * 4
+				const under = buffer.readu8(pixels, offset + 3) / 255 * (1 - alpha)
+				const total = alpha + under
+				buffer.writeu8(pixels, offset, math.round((red * alpha + buffer.readu8(pixels, offset) * under) / total))
+				buffer.writeu8(pixels, offset + 1, math.round((green * alpha + buffer.readu8(pixels, offset + 1) * under) / total))
+				buffer.writeu8(pixels, offset + 2, math.round((blue * alpha + buffer.readu8(pixels, offset + 2) * under) / total))
+				buffer.writeu8(pixels, offset + 3, math.round(total * 255))
+			end
+		end
+	end
+end
+
+-- Redraws a frame's area through one bitmap. The bitmap stays on whole pixels, so every line keeps its sharp edge.
+local function wave_canvas(line)
+	local image, bitmap, pixels, width, height
+	line.Destroying:Once(function()
+		if bitmap then
+			bitmap:Destroy()
+		end
+	end)
+	return function(paint)
+		const area, origin = line.AbsoluteSize, line.AbsolutePosition
+		const w, h = math.ceil(area.X) + 1, math.ceil(area.Y) + 1
+		if w ~= width or h ~= height then
+			if bitmap then
+				bitmap:Destroy()
+				bitmap = nil
+			end
+			const ok, result = pcall(function()
+				return game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(w, h) })
+			end)
+			if not ok or not result then
+				return false
+			end
+			image = image or New("ImageLabel", { BackgroundTransparency = 1, Parent = line })
+			image.ImageContent = Content.fromObject(result)
+			bitmap, pixels, width, height = result, buffer.create(w * h * 4), w, h
+		end
+		image.Position = UDim2.fromScale((math.floor(origin.X) - origin.X) / area.X, (math.floor(origin.Y) - origin.Y) / area.Y)
+		image.Size = UDim2.fromScale(w / area.X, h / area.Y)
+		buffer.fill(pixels, 0, 0)
+		paint(pixels, w, h)
+		bitmap:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), pixels)
+		return true
+	end
+end
+
 Library.WatermarkEnabled = false
 Library.WatermarkHiddenOptions = {}
 Library.WatermarkOptions = Library.WatermarkOptions or { "Game", "Status", "Fps", "Ping" }
@@ -15272,11 +15351,12 @@ local watermarkLogoSize, watermarkLogoGap, watermarkSidePadding = 16, 9, 14
 local watermarkBrandInset = watermarkLogoSize + watermarkLogoGap
 local watermarkContentInset = watermarkSidePadding + watermarkBrandInset
 local watermarkHeight, watermarkBubbleGap = 40, 8
-local watermarkStatsHeight, watermarkMeterHeight, watermarkStateHeight = 34, 48, 22
+local watermarkStatsHeight, watermarkMeterHeight, watermarkSliderHeight = 40, 48, 54
 const watermark_idle_height = 40
 const watermark_alert_height = 44
 local watermarkIdlePadding = 11
-local watermarkStatePadding = (watermarkHeight - watermarkStateHeight) / 2
+local watermarkStatePadding = (watermark_alert_height - switch_height) / 2
+const watermark_loader_width = 44
 local watermarkMinWidth = watermarkBrandInset + 2 * watermarkIdlePadding
 
 -- Vendored from Fraktality/spr at 665be1721c2a85e5cdfd9d44888d85dfc920626a.
@@ -16204,44 +16284,22 @@ function Library:CreateWatermark(opts)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Theme.Section,
 		BorderSizePixel = 0,
 		Interactable = false,
 		Parent = panel,
-		ThemeTag = { BackgroundColor3 = "Section" },
+		ThemeTag = { BackgroundColor3 = false },
 	})
 	New("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = surface })
-	local stroke = Stroke(surface, Theme.WindowBorder, 1.5, 0)
-	Library:Tag(stroke, { Color = "WindowBorder" })
-
-	const has_halo, halo = pcall(Instance.new, "UIShadow")
-	local halo_gradient
-	if has_halo then
-		halo.Name = "IslandHalo"
-		halo.Enabled = false
-		halo.Transparency = 1
-		halo.BlurRadius = UDim.new(0, 15)
-		halo.Spread = UDim2.fromOffset(6, 6)
-		halo.Offset = UDim2.fromOffset(0, 0)
-		halo.ShowBehindParent = false
-		halo.Parent = surface
-		self:Tag(halo, { Color = "Accent" })
-		halo_gradient = New("UIGradient", {
-			Type = Enum.GradientType.Conical,
-			Rotation = -110,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.82),
-				NumberSequenceKeypoint.new(0.30, 0.82),
-				NumberSequenceKeypoint.new(0.54, 0.42),
-				NumberSequenceKeypoint.new(0.70, 0),
-				NumberSequenceKeypoint.new(0.82, 0.64),
-				NumberSequenceKeypoint.new(1, 0.82),
-			}),
-			Parent = halo,
-		})
-	end
-
-
+	const ripple_face = New("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 2,
+		Parent = surface,
+	})
+	New("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = ripple_face })
+	const _, spread = Ripple(ripple_face, nil, function()
+		return self.WatermarkActivity.ShapeSpring.ShapeGoal.X
+	end)
 	local accent = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
 		Position = UDim2.fromOffset(0, 0),
@@ -16271,7 +16329,7 @@ function Library:CreateWatermark(opts)
 		local bitmap
 		local image
 		local pixels
-		local last_size, last_center, last_thickness, last_fill, last_border
+		local last_size, last_center, last_fill
 		local pending = false
 		local unavailable = editable_unavailable
 		const capacity = Vector2.new(1024, 192)
@@ -16289,14 +16347,12 @@ function Library:CreateWatermark(opts)
 			) * scale.Scale
 			const origin = surface.AbsolutePosition
 			const center = panel.AbsolutePosition + panel.AbsoluteSize * 0.5
-			const thickness = stroke.Thickness * scale.Scale
-			const fill, border = surface.BackgroundColor3, stroke.Color
-			if size == last_size and center == last_center and thickness == last_thickness
-				and fill == last_fill and border == last_border then
+			const fill = surface.BackgroundColor3
+			if size == last_size and center == last_center and fill == last_fill then
 				return
 			end
 
-			const padding = Vector2.one * (thickness * 0.5 + 1)
+			const padding = Vector2.one
 			const left = center - size * 0.5 - padding
 			const right = center + size * 0.5 + padding
 			const start = Vector2.new(math.floor(left.X), math.floor(left.Y))
@@ -16305,7 +16361,6 @@ function Library:CreateWatermark(opts)
 				if image then
 					image.Visible = false
 					SetVisual(surface, "BackgroundTransparency", 0)
-					stroke.Enabled = true
 				end
 				last_size = nil
 				return
@@ -16337,11 +16392,10 @@ function Library:CreateWatermark(opts)
 			end
 			const radius = math.min(size.X, size.Y) * 0.5
 			const run = size * 0.5 - Vector2.one * radius
-			const half_stroke = thickness * 0.5
 			const local_center = center - start
 			const first = math.clamp(math.ceil(local_center.X - run.X - 0.5), 0, region.X)
 			const last = math.clamp(math.floor(local_center.X + run.X - 0.5) + 1, first, region.X)
-			const solid = math.round(fill.R * 255) + math.round(fill.G * 255) * 256 + math.round(fill.B * 255) * 65536 + 4278190080
+			const solid = math.round(fill.R * 255) + math.round(fill.G * 255) * 256 + math.round(fill.B * 255) * 65536
 			const mirror = local_center.Y * 2 == region.Y
 			const rows = mirror and math.ceil(region.Y / 2) or region.Y
 			for y = 0, rows - 1 do
@@ -16351,18 +16405,8 @@ function Library:CreateWatermark(opts)
 				while x < region.X do
 					const dx = math.max(0, math.abs(x + 0.5 - local_center.X) - run.X)
 					const dist = (dx == 0 and dy or math.sqrt(dx * dx + dy * dy)) - radius
-					const alpha = math.clamp(half_stroke + 0.5 - dist, 0, 1)
-					local pixel = 0
-					if dist <= -half_stroke - 0.5 then
-						pixel = solid
-					elseif alpha > 0 then
-						const mix = math.clamp(half_stroke + 0.5 + dist, 0, 1)
-						const r = math.round((fill.R + (border.R - fill.R) * mix) * 255)
-						const g = math.round((fill.G + (border.G - fill.G) * mix) * 255)
-						const b = math.round((fill.B + (border.B - fill.B) * mix) * 255)
-						pixel = r + g * 256 + b * 65536 + math.round(alpha * 255) * 16777216
-					end
-					buffer.writeu32(pixels, row + x * 4, pixel)
+					const alpha = math.clamp(0.5 - dist, 0, 1)
+					buffer.writeu32(pixels, row + x * 4, solid + math.round(alpha * 255) * 16777216)
 					x += 1
 					if x == first + 1 and last > x then
 						local span = 1
@@ -16385,8 +16429,7 @@ function Library:CreateWatermark(opts)
 			image.Size = UDim2.fromScale(region.X / rendered.X, region.Y / rendered.Y)
 			image.Visible = true
 			SetVisual(surface, "BackgroundTransparency", 1)
-			stroke.Enabled = false
-			last_size, last_center, last_thickness, last_fill, last_border = size, center, thickness, fill, border
+			last_size, last_center, last_fill = size, center, fill
 		end
 
 		const function schedule()
@@ -16403,7 +16446,6 @@ function Library:CreateWatermark(opts)
 		surface:GetPropertyChangedSignal("AbsoluteSize"):Connect(schedule)
 		surface:GetPropertyChangedSignal("Size"):Connect(schedule)
 		surface:GetPropertyChangedSignal("BackgroundColor3"):Connect(schedule)
-		stroke:GetPropertyChangedSignal("Color"):Connect(schedule)
 		scale:GetPropertyChangedSignal("Scale"):Connect(schedule)
 	end
 
@@ -16535,12 +16577,12 @@ function Library:CreateWatermark(opts)
 		attach_editable_icon(logo, watermarkLogoAsset, watermarkLogoPaths, false, { 140, 196, 255 })
 	end
 
-	local brand = Label(content, "", Theme.Accent, Theme.TextSize, Theme.Font)
+	local brand = Label(content, "", Theme.TextBright, Theme.TextSize, Theme.Font)
 	brand.Position = UDim2.fromOffset(watermarkBrandInset, 0)
 	brand.Size = UDim2.new(1, -watermarkBrandInset, 1, 0)
 	brand.RichText = true
 	brand.TextTruncate = Enum.TextTruncate.AtEnd
-	self:Tag(brand, { TextColor3 = "Accent" })
+	self:Tag(brand, { TextColor3 = "TextBright" })
 
 	local feedback = New("Frame", {
 		Name = "WatermarkActivity",
@@ -16571,16 +16613,9 @@ function Library:CreateWatermark(opts)
 	activityName.TextTruncate = Enum.TextTruncate.AtEnd
 	self:Tag(activityName, { TextColor3 = "TextBright" })
 
-	local stateLabel = Label(message, "", Theme.Accent, Theme.TextSize - 1, Theme.Font)
-	stateLabel.AnchorPoint = Vector2.new(1, 0.5)
-	stateLabel.Position = UDim2.fromScale(1, 0.5)
-	stateLabel.Size = UDim2.fromOffset(46, watermarkStateHeight)
-	stateLabel.BackgroundColor3 = Theme.FieldHover
-	stateLabel.BackgroundTransparency = 0
-	stateLabel.BorderSizePixel = 0
-	stateLabel.TextXAlignment = Enum.TextXAlignment.Center
-	self:Tag(stateLabel, { BackgroundColor3 = "FieldHover" })
-	Corner(stateLabel, watermarkStateHeight / 2)
+	const switch = Switch(message, false)
+	switch.Box.AnchorPoint = Vector2.new(1, 0.5)
+	switch.Box.Position = UDim2.fromScale(1, 0.5)
 
 	local amount = Label(message, "", Theme.TextBright, Theme.TextSize - 1, Theme.Font)
 	amount.AnchorPoint = Vector2.new(1, 0.5)
@@ -16591,70 +16626,151 @@ function Library:CreateWatermark(opts)
 	amount.Visible = false
 	self:Tag(amount, { TextColor3 = "TextBright" })
 
-	local meter = New("Frame", {
+	const meter = New("Frame", {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 0, 1, -4),
-		Size = UDim2.new(1, 0, 0, 3),
-		BackgroundColor3 = Theme.Track,
-		BorderSizePixel = 0,
+		Position = UDim2.new(0, 0, 1, -7),
+		Size = UDim2.new(1, 0, 0, 16),
+		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = message,
-		ThemeTag = { BackgroundColor3 = "Track" },
 	})
-	Corner(meter, 2)
-	local fill = New("Frame", {
-		Size = UDim2.fromScale(0, 1),
-		BackgroundColor3 = Theme.Accent,
-		BorderSizePixel = 0,
-		Parent = meter,
-		ThemeTag = { BackgroundColor3 = "Accent" },
+	const loader = New("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(1, 0.5),
+		Size = UDim2.fromOffset(watermark_loader_width, 20),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = message,
 	})
-	Corner(fill, 2)
+	const done = AttachIcon(message, "check", Theme.Accent, 20)
+	if done then
+		done.AnchorPoint = Vector2.new(1, 0.5)
+		done.Position = UDim2.new(1, -4, 0.5, 0)
+		done.Visible = false
+		self:Tag(done, { ImageColor3 = "Accent" })
+	end
 
 	local stats = New("Frame", {
 		Name = "WatermarkStats",
 		Size = UDim2.fromOffset(132, watermarkStatsHeight),
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(0, -watermarkBubbleGap, 0.5, 0),
-		BackgroundColor3 = Theme.Section,
 		BorderSizePixel = 0,
 		Visible = false,
 		Parent = panel,
-		ThemeTag = { BackgroundColor3 = "Section" },
+		ThemeTag = { BackgroundColor3 = false },
 	})
-	Corner(stats, 17)
-	self:Tag(Stroke(stats, Theme.WindowBorder, 1.5, 0.2), { Color = "WindowBorder" })
-	local statsText = Label(stats, "", Theme.Text, Theme.TextSize - 1, Theme.Font)
-	statsText.Position = UDim2.fromOffset(14, 0)
-	statsText.Size = UDim2.new(1, -28, 1, 0)
+	Corner(stats, watermarkStatsHeight / 2)
+	const function paint_surfaces()
+		surface.BackgroundColor3 = self:floating_color()
+		stats.BackgroundColor3 = self:floating_color()
+	end
+	self:OnRepaint(paint_surfaces, stats)
+	paint_surfaces()
+	local statsText = Label(stats, "", Theme.TextDim, Theme.TextSize - 1, Theme.Font)
+	statsText.Position = UDim2.fromOffset(16, 0)
+	statsText.Size = UDim2.new(1, -32, 1, 0)
 	statsText.TextXAlignment = Enum.TextXAlignment.Center
 	statsText.TextTruncate = Enum.TextTruncate.AtEnd
 	statsText.RichText = false
-	self:Tag(statsText, { TextColor3 = "Text" })
+	self:Tag(statsText, { TextColor3 = "TextDim" })
 
 	self.WatermarkBrand = brand
 	self.WatermarkActivity = {
-		halo = has_halo and halo or nil,
-		halo_gradient = halo_gradient,
 		Frame = feedback,
 		Logo = logo,
 		LogoLayer = logoLayer,
 		LogoShift = -watermarkBrandInset / 2,
 		Content = message,
 		Name = activityName,
-		State = stateLabel,
+		Switch = switch,
+		State = switch.Box,
 		Amount = amount,
 		Meter = meter,
-		MeterFill = fill,
+		Loader = loader,
+		Done = done,
+		Fill = New("NumberValue", { Parent = meter }),
+		Energy = 0,
+		Phase = 0,
 		MessageInset = messageInset,
 		Revision = 0,
 	}
+	const activity = self.WatermarkActivity
+	function activity.Pulse(key, x)
+		const size = ripple_face.AbsoluteSize
+		spread(size.X * 0.5, size.Y * 0.5, Theme[key], UDim2.new(x, x == 1 and -30 or 0, 0.5, 0))
+	end
+
+	-- A change makes the line wavier for a moment. While something is running, the wave keeps flowing.
+	const draw_meter, draw_loader = wave_canvas(meter), wave_canvas(loader)
+	local line_motion
+	const plain = {}
+	-- A plain bar for games that do not allow editable images.
+	const function draw_plain(line)
+		const bar = plain[line] or New("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromScale(0, 0.5),
+			BorderSizePixel = 0,
+			Parent = line,
+			ThemeTag = { BackgroundColor3 = false },
+		})
+		if not plain[line] then
+			plain[line] = bar
+			Corner(bar, 3)
+		end
+		bar.BackgroundColor3 = Theme[line == loader and "Accent" or activity.MeterKey]
+		bar.Size = UDim2.new(line == loader and 1 or activity.Fill.Value, 0, 0, 5)
+	end
+	const function draw_lines(dt)
+		if not panel.Parent or not feedback.Visible or not (meter.Visible or loader.Visible) then
+			line_motion:Disconnect()
+			line_motion = nil
+			return
+		end
+		activity.Energy *= math.exp(-3.5 * dt)
+		if self.Animations.Enabled ~= false and not GuiService.ReducedMotionEnabled then
+			activity.Phase = (activity.Phase + dt * (loader.Visible and 7 or 2.6 + 9 * activity.Energy)) % (2 * math.pi)
+		end
+		const line, draw = loader.Visible and loader or meter, loader.Visible and draw_loader or draw_meter
+		if plain[line] then
+			draw_plain(line)
+			return
+		end
+		const area, render_scale = line.AbsoluteSize, GetFrameRenderScale(line)
+		if area.X < 1 or area.Y < 1 then
+			return
+		end
+		const thickness = 5 * render_scale
+		const from, to = thickness * 0.5 + 0.5, area.X - thickness * 0.5 - 0.5
+		const drawn = draw(function(pixels, w, h)
+			if line == loader then
+				draw_wave(pixels, w, h, from, to, thickness, Theme.Accent, 3 * render_scale, 20 * render_scale, activity.Phase)
+				return
+			end
+			const ratio = activity.Fill.Value
+			const tip = from + (to - from) * ratio
+			const rest = ratio > 0 and tip + thickness + 4 * render_scale or from
+			if rest <= to then
+				draw_wave(pixels, w, h, rest, to, thickness, Theme.Track, 0, 24, 0)
+			end
+			if ratio > 0 then
+				const amplitude = (1.6 + 1.6 * activity.Energy) * render_scale
+				draw_wave(pixels, w, h, from, tip, thickness, Theme[activity.MeterKey], amplitude, 24 * render_scale, activity.Phase)
+			end
+		end)
+		if not drawn then
+			draw_plain(line)
+		end
+	end
+	function activity.RunLines()
+		line_motion = line_motion or RunService.PreRender:Connect(draw_lines)
+	end
 	self.WatermarkStats = statsText
 	self.WatermarkGui = gui
 	self.WatermarkPanel = panel
 	self.WatermarkText = textLabel
 	self.WatermarkContent = content
-	self.WatermarkStroke = stroke
+	self.WatermarkSurface = surface
 	self.WatermarkAccent = accent
 	self.WatermarkFps = 0
 	self.WatermarkPing = 0
@@ -16678,8 +16794,10 @@ local function placeWatermarkStats(library, bubble, desiredWidth)
 	local scale = math.max(library:GetInterfaceScale(), 0.05)
 	local sideWidth = math.floor(panel.AbsolutePosition.X / scale) - watermarkBubbleGap - 14
 	if sideWidth >= desiredWidth then
-		bubble.AnchorPoint = Vector2.new(1, 0.5)
-		bubble.Position = UDim2.new(0, -watermarkBubbleGap, 0.5, 0)
+		if bubble.AnchorPoint ~= Vector2.new(1, 0.5) then
+			bubble.AnchorPoint = Vector2.new(1, 0.5)
+			bubble.Position = UDim2.new(0, -watermarkBubbleGap, 0.5, 0)
+		end
 		return UDim2.fromOffset(desiredWidth, watermarkStatsHeight)
 	end
 
@@ -16696,14 +16814,6 @@ local function islandEase(progress)
 	-- Build speed early, then ease into the target without overshooting.
 	local remaining = 1 - progress
 	return 1 - remaining ^ 4 * (1 + 4 * progress)
-end
-
-local function islandFadeEase(progress)
-	return progress * progress * (3 - 2 * progress)
-end
-
-local function islandLabelEase(progress)
-	return islandFadeEase(progress + 0.4 * progress * (1 - progress))
 end
 
 local function islandMotionInfo(duration, curve)
@@ -16732,12 +16842,12 @@ do
 		motion.LogoPosition = motion.LogoStart:Lerp(motion.LogoGoal, progress)
 	end
 
-	function setWatermarkShape(library, width, borderKey, duration, height, bounce)
+	function setWatermarkShape(library, width, duration, height, bounce)
 		local activity = library.WatermarkActivity
-		local panel, stroke = library.WatermarkPanel, library.WatermarkStroke
+		local panel, surface = library.WatermarkPanel, library.WatermarkSurface
 		local logo = activity.Logo
 		width = math.max(1, math.floor(width))
-		height = math.max(1, math.floor(height or (watermarkLogoSize + 2 * watermarkIdlePadding)))
+		height = math.max(1, math.floor(height or watermark_idle_height))
 
 		local motion = activity.ShapeSpring
 		if not motion then
@@ -16775,7 +16885,6 @@ do
 			local layout = motion.Layout
 			local w, h = math.max(1, layout.X), math.max(1, layout.Y)
 			const pulse = motion.pulse or 0
-			const surface = stroke.Parent
 			const stretch = UDim2.fromScale(1 + pulse / w, 1 + pulse * 0.34 / h)
 			if surface.Size ~= stretch then
 				surface.Size = stretch
@@ -16808,6 +16917,15 @@ do
 				logo.Position = position
 			end
 			activity.ShapeWidth, activity.ShapeHeight = w, h
+
+			-- The stats pill rides on whole pixels, so its text stays still inside it.
+			const stats = library.WatermarkStats.Parent
+			if stats.AnchorPoint.X == 1 then
+				const scale = GetFrameRenderScale(panel)
+				const at = panel.Position.X
+				const left = parent.AbsolutePosition.X + parent.AbsoluteSize.X * at.Scale + at.Offset - anchor.X * w * scale
+				stats.Position = UDim2.new((math.round(left) - left) / (w * scale), -watermarkBubbleGap, 0.5, 0)
+			end
 		end
 
 		local function stop()
@@ -16817,10 +16935,6 @@ do
 			end
 		end
 
-		if activity.Outline then
-			activity.Outline:Cancel()
-			activity.Outline = nil
-		end
 		if duration <= 0 or library.Animations.Enabled == false then
 			stop()
 			motion.pulse_time = nil
@@ -16831,14 +16945,9 @@ do
 			motion.title_layout = motion.ShapeGoal
 			motion.LogoPosition = motion.LogoGoal
 			draw()
-			library:Tag(stroke, { Color = borderKey })
 			return
 		end
 
-		if stroke.Color ~= Theme[borderKey] then
-			const outline_info = islandMotionInfo(duration * 0.75, islandFadeEase)
-			activity.Outline = TweenTheme(stroke, "Color", borderKey, outline_info)
-		end
 		if bounce then
 			motion.pulse_start = motion.pulse or 0
 			motion.pulse_time = 0
@@ -16891,22 +17000,6 @@ function Library:SetWatermarkActivityVisible(visible)
 	end
 end
 
-function Library:_stop_island_glow()
-	const activity = self.WatermarkActivity
-	if activity.halo_tween then
-		activity.halo_tween:Cancel()
-		activity.halo_tween = nil
-	end
-	if activity.halo then
-		activity.halo.Enabled = false
-		SetVisual(activity.halo, "Transparency", 1)
-	end
-	if activity.halo_sweep then
-		activity.halo_sweep:Cancel()
-		activity.halo_sweep = nil
-	end
-end
-
 function Library:FinishWatermarkActivity(instant)
 	local activity = self.WatermarkActivity
 	if not activity then
@@ -16927,21 +17020,18 @@ function Library:FinishWatermarkActivity(instant)
 	activity.Slider = nil
 	activity.RefreshSlider = nil
 	activity.Returning = true
-	if instant or activity.ongoing then
-		self:_stop_island_glow()
-	end
 	activity.ongoing = false
 	activity.pending_toggle = nil
 	local idleWidth = self.WatermarkLastWidth
 	local idleBrandWidth = self.WatermarkContent.Size.X.Offset
-	setWatermarkShape(self, idleWidth, "WindowBorder", animate and 0.36 or 0)
+	setWatermarkShape(self, idleWidth, animate and 0.36 or 0)
 
 	local function restore()
 		if activity.Revision ~= revision then
 			return
 		end
 		if self.WatermarkLastWidth ~= idleWidth or self.WatermarkContent.Size.X.Offset ~= idleBrandWidth then
-			setWatermarkShape(self, self.WatermarkLastWidth, "WindowBorder", animate and 0.24 or 0)
+			setWatermarkShape(self, self.WatermarkLastWidth, animate and 0.24 or 0)
 		end
 		activity.Returning = false
 		Fade(activity.Frame, false, TweenInfo.new(0), nil, true)
@@ -16993,7 +17083,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		return
 	end
 	const ongoing = phase == "ongoing"
-	const hold = sliderEdit and 1.35 or 0.75
+	const hold = sliderEdit and 1.35 or 1
 	if activity.ongoing and not phase then
 		if not sliderEdit then
 			activity.pending_toggle = {
@@ -17043,7 +17133,6 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		return not self.Destroyed and self.WatermarkEnabled and activity.Revision == revision
 	end
 
-	local stateKey = enabled and "Accent" or "TextDim"
 	local labelWidth = math.ceil(estimate_text_width(title, activity.Name.TextSize))
 	local panelWidth, panelHeight
 
@@ -17063,14 +17152,14 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		end
 		local hasMeter = not has_toggle and amountText ~= nil
 		const has_amount = amountText ~= nil
-		local rightInset = (phase or hasMeter) and watermarkSidePadding or watermarkStatePadding
+		local rightInset = (phase or hasMeter) and watermarkSidePadding + 2 or watermarkStatePadding
 		local amountWidth = 0
 		if has_amount then
 			const amount_size = Theme.TextSize - (has_toggle and 2 or 1)
 			local measured = estimate_text_width(amountText, amount_size)
 			amountWidth = math.clamp(math.ceil(measured) + 2, 24, phase and 420 or has_toggle and 300 or 140)
 		end
-		local trailingWidth = phase and 0 or hasMeter and amountWidth + 12 or 60
+		local trailingWidth = phase and watermark_loader_width + 14 or hasMeter and amountWidth + 12 or switch_width + 14
 		const text_width = has_toggle and math.max(labelWidth, amountWidth) or labelWidth
 		local minimum = hasMeter and 160 or 138
 		local width = math.clamp(text_width + activity.MessageInset + rightInset + trailingWidth + 2, minimum, 480)
@@ -17084,8 +17173,8 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			AmountWidth = amountWidth,
 			TrailingWidth = trailingWidth,
 			Width = math.min(math.max(width, self.WatermarkLastWidth), getWatermarkMaxWidth(self)),
-			Height = (hasMeter or (has_toggle and has_amount)) and watermarkMeterHeight or watermark_alert_height,
-			Offset = hasMeter and -4 or 0,
+			Height = hasMeter and watermarkSliderHeight or (has_toggle and has_amount) and watermarkMeterHeight or watermark_alert_height,
+			Offset = hasMeter and -9 or 0,
 		}
 	end
 
@@ -17098,7 +17187,6 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		setWatermarkShape(
 			self,
 			width,
-			"WindowBorder",
 			animate and (initial and 0.32 or 0.20) or 0,
 			layout.Height,
 			initial and bounce
@@ -17139,7 +17227,6 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			animateWatermarkText(activity.Content, activity.Name, false, false)
 		end
 		activity.Name.Text = title
-		self:Tag(activity.Name, { TextColor3 = phase and "TextBright" or "Accent" })
 
 		local function render(layout, initial)
 			const gear_on = layout.has_toggle and layout.has_amount
@@ -17155,7 +17242,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 					activity.Amount.TextXAlignment = Enum.TextXAlignment.Left
 				else
 					activity.Amount.AnchorPoint = Vector2.new(1, 0.5)
-					activity.Amount.Position = UDim2.fromScale(1, 0.5)
+					activity.Amount.Position = UDim2.new(1, 0, 0.5, layout.Offset)
 					activity.Amount.Size = UDim2.fromOffset(layout.AmountWidth, 20)
 					activity.Amount.TextXAlignment = Enum.TextXAlignment.Right
 				end
@@ -17163,97 +17250,62 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 				self:Tag(activity.Amount, { TextColor3 = gear_on and "TextDim" or "TextBright" })
 			end
 			if layout.HasMeter then
-				if initial then
-					self:Tag(activity.MeterFill, { BackgroundColor3 = stateKey })
-				end
-				local newMeter = activity.MeterReader ~= readSlider or activity.MeterTitle ~= title
-				local animateMeter = animate and (newMeter or sliderEdit == true or not initial)
-				local meterSize = UDim2.fromScale(layout.Ratio, 1)
-				if newMeter or activity.MeterRatio ~= layout.Ratio or (not animate and activity.MeterFill.Size ~= meterSize) then
-					if animateMeter and newMeter then
-						activity.MeterFill.Size = UDim2.fromScale(0, 1)
+				activity.MeterKey = enabled and "Accent" or "TextDim"
+				const new_meter = activity.MeterReader ~= readSlider or activity.MeterTitle ~= title
+				if new_meter or activity.MeterRatio ~= layout.Ratio then
+					if new_meter and animate then
+						activity.Fill.Value = 0
 					end
-					local duration = animateMeter and (newMeter and 0.30 or 0.11) or 0
-					Tween(activity.MeterFill, { Size = meterSize }, islandMotionInfo(duration, islandLabelEase))
+					activity.Energy = 1
+					Tween(activity.Fill, { Value = layout.Ratio }, islandMotionInfo(animate and (new_meter and 0.42 or 0.11) or 0))
 				end
 				activity.MeterReader, activity.MeterTitle, activity.MeterRatio = readSlider, title, layout.Ratio
 			else
 				activity.MeterReader, activity.MeterTitle, activity.MeterRatio = nil, nil, nil
-				if initial and not phase then
-					local badge = activity.StateBadge
-					if not badge then
-						local function makeLabel(text, colorKey)
-							local label = Label(activity.State, text, Theme[colorKey], activity.State.TextSize, Theme.Font)
-							label.Size = UDim2.fromScale(1, 1)
-							label.TextXAlignment = Enum.TextXAlignment.Center
-							label.Visible = false
-							self:Tag(label, { TextColor3 = colorKey })
-							return label
-						end
-						badge = { On = makeLabel("On", "Highlight"), Off = makeLabel("Off", "Accent") }
-						activity.StateBadge = badge
-					end
-
-					if not stateOnly or badge.Enabled ~= enabled then
-						local info = islandMotionInfo(stateOnly and 0.14 or 0, islandFadeEase)
-						info.Spring = stateOnly and self.Addons.Spr or nil
-						info.SpringFrequency = 10
-						Fade(badge.On, enabled, info, nil, true, true)
-						Fade(badge.Off, not enabled, info, nil, true, true)
-						badge.Enabled = enabled
-					end
-				end
 			end
 			activity.State.Visible = not phase and not layout.HasMeter
 			activity.Amount.Visible = layout.has_amount
 			activity.Meter.Visible = layout.HasMeter
+			activity.Loader.Visible = ongoing
+			if ongoing or layout.HasMeter then
+				activity.RunLines()
+			end
 
 			-- Measure the final text layout before revealing it, so it doesn't reflow during the spring.
 			local width = math.max(panelWidth or 0, layout.Width)
 			local contentWidth = math.max(0, width - activity.MessageInset - layout.RightInset)
 			activity.Content.Size = UDim2.fromOffset(contentWidth, layout.Height)
-			activity.Content.Position = UDim2.fromOffset(activity.MessageInset, layout.Height * 0.5 + layout.Offset)
+			activity.Content.Position = UDim2.fromOffset(activity.MessageInset, layout.Height * 0.5)
 			activity.Name.Size = UDim2.fromOffset(math.max(0, contentWidth - layout.TrailingWidth), layout.Height)
 			resizeFor(layout, initial)
 		end
 
 		render(initialLayout, true)
 		show_layout = render
-		const halo = activity.halo
-		if halo and not animate and activity.halo_sweep then
-			self:_stop_island_glow()
-		elseif halo and animate and not sliderEdit then
-			if activity.halo_tween then
-				activity.halo_tween:Cancel()
-			end
-			const gradient = activity.halo_gradient
-			if activity.halo_sweep then
-				activity.halo_sweep:Cancel()
-			end
-			if not halo.Enabled then
-				gradient.Rotation = -110
-			end
-			self:Tag(halo, { Color = enabled and not phase and "Highlight" or "Accent" })
-			halo.Enabled = true
-			activity.halo_sweep = Tween(gradient, { Rotation = gradient.Rotation + 360 }, TweenInfo.new(0.60, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, ongoing and -1 or 0))
-			const peak = Tween(halo, { Transparency = ongoing and 0.30 or enabled and 0.16 or 0.32 }, islandMotionInfo(0.09, islandFadeEase))
-			activity.halo_tween = peak
-			peak.Completed:Once(function(playback)
-				if ongoing or playback ~= Enum.PlaybackState.Completed or activity.halo_tween ~= peak or not halo.Parent then
-					return
-				end
-				const fade = Tween(halo, { Transparency = 1 }, islandMotionInfo(0.51, islandFadeEase))
-				activity.halo_tween = fade
-				fade.Completed:Once(function(status)
-					if status == Enum.PlaybackState.Completed and activity.halo_tween == fade and halo.Parent then
-						activity.halo_tween = nil
-						activity.halo_sweep = nil
-						halo.Enabled = false
-					end
-				end)
-			end)
+		if activity.Done then
+			const finished = phase == "done"
+			Fade(activity.Done, finished, TweenInfo.new(finished and animate and 0.2 or 0), nil, true)
 		end
-
+		if activity.State.Visible then
+			const switch = activity.Switch
+			const function flip()
+				if isCurrent() then
+					switch.Paint(enabled, TweenInfo.new(animate and 0.28 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out))
+					switch.Press(false)
+					activity.Pulse(enabled and "Accent" or "TextDim", 1)
+				end
+			end
+			if not animate or stateOnly then
+				flip()
+			else
+				-- The switch shows its old side first, then flips once the island has opened.
+				switch.Paint(not enabled, TweenInfo.new(0))
+				switch.Press(true)
+				task.delay(0.12, flip)
+			end
+		elseif not sliderEdit then
+			activity.Pulse("Accent", phase and 1 or 0)
+		end
 		if not continued then
 			Fade(activity.Frame, true, TweenInfo.new(0), nil, true)
 		end
@@ -17448,7 +17500,7 @@ function Library:RefreshWatermark()
 		self.WatermarkLastWidth = width
 		if not activity.Active and not activity.Returning then
 			local resizing = activity.Resize ~= nil
-			setWatermarkShape(self, width, "WindowBorder", resizing and self.Animations.Enabled ~= false and 0.18 or 0)
+			setWatermarkShape(self, width, resizing and self.Animations.Enabled ~= false and 0.18 or 0)
 		end
 	end
 
@@ -17462,8 +17514,8 @@ function Library:RefreshWatermark()
 	local values, samples = {}, {}
 	for index, part in parts do
 		values[index] = tostring(part.Text or "")
-		samples[index] = part.Kind == "fps" and "8888 fps"
-			or part.Kind == "ping" and "8888 ms"
+		samples[index] = part.Kind == "fps" and "888 fps"
+			or part.Kind == "ping" and "888 ms"
 			or values[index]
 	end
 	object.SubName = table.concat(values, " · ")
@@ -17483,7 +17535,7 @@ function Library:RefreshWatermark()
 			self.stats_size = statsText.TextSize
 			self.stats_font = Theme.Font
 			self.WatermarkStatsSample = sample
-			self.WatermarkStatsWidth = math.ceil(estimate_text_width(sample, statsText.TextSize)) + 28
+			self.WatermarkStatsWidth = math.ceil(estimate_text_width(sample, statsText.TextSize)) + 32
 		end
 		stats.Size = placeWatermarkStats(self, stats, math.max(92, self.WatermarkStatsWidth))
 	end
@@ -17827,40 +17879,6 @@ function Library:cursor_hud()
 		skull.ZIndex = 3
 		library:Tag(skull, { ImageColor3 = "Highlight" })
 	end
-	-- Blends one round-ended stroke into the pixels. A flat stroke is a wave with no height.
-	const function draw_stroke(pixels, w, h, from, to, thickness, color, amplitude, wavelength, phase)
-		const half = thickness * 0.5
-		const turn = 2 * math.pi / wavelength
-		const red, green, blue = color.R * 255, color.G * 255, color.B * 255
-		for x = math.max(0, math.floor(from - half - 1)), math.min(w - 1, math.ceil(to + half + 1)) do
-			const at = x + 0.5
-			const angle = at * turn - phase
-			const center = h * 0.5 + amplitude * math.sin(angle)
-			const slope = amplitude * turn * math.cos(angle)
-			const lean = 1 / math.sqrt(1 + slope * slope)
-			const tip = at < (from + to) * 0.5 and from or to
-			const tip_center = h * 0.5 + amplitude * math.sin(tip * turn - phase)
-			const reach = half / lean + 2
-			for y = math.max(0, math.floor(center - reach)), math.min(h - 1, math.ceil(center + reach)) do
-				const dy = y + 0.5 - center
-				-- Past either end of the stroke, the nearest point is the tip itself.
-				const nearest = at + dy * slope * lean * lean
-				const distance = nearest >= from and nearest <= to and math.abs(dy) * lean
-					or math.sqrt((at - tip) ^ 2 + (y + 0.5 - tip_center) ^ 2)
-				const alpha = math.clamp(half + 0.5 - distance, 0, 1)
-				if alpha > 0 then
-					const offset = (y * w + x) * 4
-					const under = buffer.readu8(pixels, offset + 3) / 255 * (1 - alpha)
-					const total = alpha + under
-					buffer.writeu8(pixels, offset, math.round((red * alpha + buffer.readu8(pixels, offset) * under) / total))
-					buffer.writeu8(pixels, offset + 1, math.round((green * alpha + buffer.readu8(pixels, offset + 1) * under) / total))
-					buffer.writeu8(pixels, offset + 2, math.round((blue * alpha + buffer.readu8(pixels, offset + 2) * under) / total))
-					buffer.writeu8(pixels, offset + 3, math.round(total * 255))
-				end
-			end
-		end
-	end
-
 	local function make_meter(options)
 		local row = New("Frame", {
 			Size = UDim2.fromOffset(width, options.Height),
@@ -17901,24 +17919,6 @@ function Library:cursor_hud()
 		Key = "TextDim", Thickness = 4, Amplitude = 0, Wavelength = 30,
 	})
 
-	const function resize_line(meter, w, h)
-		if meter.Bitmap then
-			meter.Bitmap:Destroy()
-			meter.Bitmap = nil
-		end
-		const ok, bitmap = pcall(function()
-			return game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(w, h) })
-		end)
-		if not ok or not bitmap then
-			return false
-		end
-		meter.Image = meter.Image or New("ImageLabel", { BackgroundTransparency = 1, Parent = meter.Line })
-		meter.Image.ImageContent = Content.fromObject(bitmap)
-		meter.Bitmap, meter.Pixels = bitmap, buffer.create(w * h * 4)
-		meter.Width, meter.Height = w, h
-		return true
-	end
-
 	-- Plain bars for games that do not allow editable images.
 	const function draw_plain_line(meter)
 		if not meter.Bars then
@@ -17956,16 +17956,6 @@ function Library:cursor_hud()
 			return
 		end
 		const scale = area.X / header_width
-		const w, h = math.ceil(area.X) + 1, math.ceil(area.Y) + 1
-		if (w ~= meter.Width or h ~= meter.Height) and not resize_line(meter, w, h) then
-			meter.Plain = true
-			return
-		end
-		-- The image stays on whole pixels, so every line keeps its sharp edge.
-		const origin = meter.Line.AbsolutePosition
-		meter.Image.Position = UDim2.fromScale((math.floor(origin.X) - origin.X) / area.X, (math.floor(origin.Y) - origin.Y) / area.Y)
-		meter.Image.Size = UDim2.fromScale(w / area.X, h / area.Y)
-
 		-- A hit makes the wave taller and faster for a moment, then it settles again.
 		meter.Energy *= math.exp(-4 * dt)
 		if Library.Animations.Enabled ~= false and not GuiService.ReducedMotionEnabled then
@@ -17977,22 +17967,21 @@ function Library:cursor_hud()
 		const wavelength = options.Wavelength * scale
 		const from, to = thickness * 0.5 + 0.5, area.X - thickness * 0.5 - 0.5
 		const length = to - from
-		const pixels = meter.Pixels
-		buffer.fill(pixels, 0, 0)
-
-		const rest = trail > 0 and from + length * trail + thickness + 4 * scale or from
-		if rest <= to then
-			draw_stroke(pixels, w, h, rest, to, thickness, Theme.Track, 0, wavelength, 0)
-		end
-		if trail > fill then
-			draw_stroke(pixels, w, h, from, from + length * trail, thickness, Theme.Danger, amplitude, wavelength, meter.Phase)
-		end
-		if fill > 0 then
-			-- The last few pixels thin out, so an emptied line fades from its own center.
-			const weight = math.min(1, fill * length / thickness + 0.25)
-			draw_stroke(pixels, w, h, from, from + length * fill, thickness * weight, Theme[options.Key], amplitude, wavelength, meter.Phase)
-		end
-		meter.Bitmap:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), pixels)
+		meter.Canvas = meter.Canvas or wave_canvas(meter.Line)
+		meter.Plain = not meter.Canvas(function(pixels, w, h)
+			const rest = trail > 0 and from + length * trail + thickness + 4 * scale or from
+			if rest <= to then
+				draw_wave(pixels, w, h, rest, to, thickness, Theme.Track, 0, wavelength, 0)
+			end
+			if trail > fill then
+				draw_wave(pixels, w, h, from, from + length * trail, thickness, Theme.Danger, amplitude, wavelength, meter.Phase)
+			end
+			if fill > 0 then
+				-- The last few pixels thin out, so an emptied line fades from its own center.
+				const weight = math.min(1, fill * length / thickness + 0.25)
+				draw_wave(pixels, w, h, from, from + length * fill, thickness * weight, Theme[options.Key], amplitude, wavelength, meter.Phase)
+			end
+		end)
 	end
 	local meter_info = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	local trail_info = TweenInfo.new(0.42, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, 0.14)
@@ -18760,11 +18749,6 @@ function Library:cursor_hud()
 		gui:Destroy()
 		for _, bitmap in masks do
 			bitmap:Destroy()
-		end
-		for _, meter in { hp, armor } do
-			if meter.Bitmap then
-				meter.Bitmap:Destroy()
-			end
 		end
 		if library.CursorHud == self then
 			library.CursorHud = nil
@@ -22320,7 +22304,7 @@ function Library:Destroy()
 		self.WatermarkStats = nil
 		self.WatermarkStatsSample = nil
 		self.WatermarkStatsWidth = nil
-		self.WatermarkStroke = nil
+		self.WatermarkSurface = nil
 		self.WatermarkAccent = nil
 		self.WatermarkObject = nil
 		self.WatermarkDragController = nil
