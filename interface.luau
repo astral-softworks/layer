@@ -10611,7 +10611,7 @@ function Window:build_pill_tabs(shell, grip)
 	const tab_gap = 4
 	List(tabs, tab_gap, Enum.FillDirection.Horizontal)
 	const native = game:GetService("TweenService")
-	const follow = TweenInfo.new(0.56, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+	const follow = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	const actions = self.Footer and self.Footer:FindFirstChildOfClass("UIListLayout")
 	local left_motion, right_motion, pan, resize
 	local last_width, last_left, last_right
@@ -10623,7 +10623,7 @@ function Window:build_pill_tabs(shell, grip)
 			tween:Play()
 			return tween
 		end
-		return SpringTween(object, goal, 0.5, 0.84, 300)
+		return SpringTween(object, goal, 0.34, 0.86, 720)
 	end
 
 	function self:move_tab_pill(button, animate, resizing)
@@ -10713,7 +10713,7 @@ function Window:build_pill_tabs(shell, grip)
 				right_motion = glide(right_edge, { Value = to }, true)
 			else
 				const function move_edge(edge, value, leads)
-					return SpringTween(edge, { Value = value }, leads and 0.5 or 0.6, leads and 0.8 or 0.95, leads and 380 or 210)
+					return SpringTween(edge, { Value = value }, leads and 0.34 or 0.3, leads and 0.82 or 1, leads and 900 or 620)
 				end
 				left_motion = move_edge(left_edge, from, not forward)
 				right_motion = move_edge(right_edge, to, forward)
