@@ -4293,7 +4293,8 @@ local function watch_subpixel_origin(frame, strip, paint)
 	end)
 end
 
-local function subpixel_capsule(frame, handle)
+-- Roblox draws a normal frame on whole pixels. Passing it as the surface keeps the capsule centered in what is drawn.
+local function subpixel_capsule(frame, handle, surface)
 	local content = get_round_content(64)
 	if not content then
 		return
@@ -4330,9 +4331,15 @@ local function subpixel_capsule(frame, handle)
 			return
 		end
 		const origin = parent.AbsolutePosition
+		local snap = 0
+		if surface then
+			const top = surface.AbsolutePosition.Y
+			const bottom = top + surface.AbsoluteSize.Y
+			snap = (math.round(top) + math.round(bottom) - top - bottom) / 2
+		end
 		const position = origin + (offset or Library:_swipe_offset(strip)) + Vector2.new(
 			bounds.X * frame.Position.X.Scale + frame.Position.X.Offset * scale,
-			bounds.Y * frame.Position.Y.Scale + frame.Position.Y.Offset * scale
+			bounds.Y * frame.Position.Y.Scale + frame.Position.Y.Offset * scale + snap
 		) - Vector2.new(size.X * frame.AnchorPoint.X, size.Y * frame.AnchorPoint.Y)
 		const diameter = math.min(size.X, size.Y)
 		-- A texture much larger than the shape skips pixels when it is drawn, which leaves jagged edges.
@@ -10581,7 +10588,7 @@ function Window:build_pill_tabs(shell, grip)
 	Library:OnRepaint(paint_marker, marker)
 	paint_marker()
 	Corner(marker, 18)
-	self.paint_pill = subpixel_capsule(marker)
+	self.paint_pill = subpixel_capsule(marker, false, dock)
 	-- The front edge arrives before the back edge, so the highlight stretches between tabs.
 	const left_edge = New("NumberValue", { Parent = marker })
 	const right_edge = New("NumberValue", { Parent = marker })
