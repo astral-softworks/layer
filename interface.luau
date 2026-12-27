@@ -17949,7 +17949,6 @@ function Library:cursor_hud()
 		return {
 			Row = row,
 			Amount = amount,
-			AmountPosition = amount.Position,
 			Line = line,
 			Options = options,
 			Fill = New("NumberValue", { Value = 0, Parent = row }),
@@ -18064,7 +18063,6 @@ function Library:cursor_hud()
 		meter.Bitmap:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), pixels)
 	end
 	local meter_info = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-	local readout_info = TweenInfo.new(0.19, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 	local trail_info = TweenInfo.new(0.42, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, 0.14)
 
 	local function move_meter_trail(meter, previous_ratio)
@@ -18114,22 +18112,10 @@ function Library:cursor_hud()
 		local current = meter.Value
 		local animate = gui.Enabled and current ~= nil and same_target ~= false and Library.Animations.Enabled ~= false
 		local readout = current and string.format("%.0f", math.round(current)) or ""
-		if meter.Amount.Text ~= readout or same_target == false then
-			if meter.ReadoutTween then
-				meter.ReadoutTween:Cancel()
-				meter.ReadoutTween = nil
-			end
+		if meter.Amount.Text ~= readout then
 			meter.Amount.Text = readout
 			-- Long numbers shrink to stay under the avatar.
 			meter.Amount.TextSize = math.min(meter.Options.TextSize, math.floor(108 / math.max(#readout, 1)))
-			local resting = meter.AmountPosition
-			if animate and previous ~= nil and current ~= previous then
-				meter.Amount.Position = resting + UDim2.fromOffset(0, current < previous and -3 or 3)
-				meter.ReadoutTween = TweenService:Create(meter.Amount, readout_info, { Position = resting })
-				meter.ReadoutTween:Play()
-			else
-				meter.Amount.Position = resting
-			end
 		end
 		if current == previous and meter.Max == previousMax then
 			if same_target == false then
