@@ -4416,9 +4416,75 @@ local function get_soft_content()
 	return content
 end
 
+const max_ripples = 6
+
+-- Every press starts its own wave. Finished waves are kept and used again, so fast presses create nothing new.
 local function Ripple(face, color_key, full_width)
 	color_key = color_key or "Accent"
-	local current
+	local layer
+	local active = 0
+	const waves = {}
+
+	const function create_layer()
+		const padding = face:FindFirstChildOfClass("UIPadding")
+		const left = padding and padding.PaddingLeft.Offset or 0
+		const right = padding and padding.PaddingRight.Offset or 0
+		layer = New("CanvasGroup", {
+			Position = UDim2.fromOffset(-left, 0),
+			Size = UDim2.new(1, left + right, 1, 0),
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Active = false,
+			ZIndex = 0,
+			Parent = face,
+		})
+		const source = face:FindFirstChildOfClass("UICorner")
+		if source then
+			const corner = Corner(layer, 0)
+			corner.CornerRadius = source.CornerRadius
+			const changed = source:GetPropertyChangedSignal("CornerRadius"):Connect(function()
+				corner.CornerRadius = source.CornerRadius
+			end)
+			layer.Destroying:Once(function() changed:Disconnect() end)
+		end
+	end
+
+	const function take_wave()
+		local oldest
+		for _, wave in waves do
+			if not wave.fade then
+				return wave
+			end
+			if not oldest or wave.started < oldest.started then
+				oldest = wave
+			end
+		end
+		if #waves >= max_ripples then
+			return oldest
+		end
+
+		const content = get_soft_content()
+		const object = New(content and "ImageLabel" or "Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Parent = layer,
+		})
+		if content then
+			object.ImageContent = content
+		else
+			Corner(object, 0).CornerRadius = UDim.new(0.5, 0)
+		end
+		const wave = {
+			object = object,
+			color = content and "ImageColor3" or "BackgroundColor3",
+			alpha = content and "ImageTransparency" or "BackgroundTransparency",
+			strength = content and 0.28 or 0.12,
+		}
+		waves[#waves + 1] = wave
+		return wave
+	end
+
 	return function(input)
 		if
 			BindingInputBlocked(input)
@@ -4440,68 +4506,46 @@ local function Ripple(face, color_key, full_width)
 		-- A tab can widen while its ripple spreads.
 		const diameter = 3 * math.max(reach / scale, full_width and full_width() or 0)
 
-		if current then
-			current:Destroy()
+		if not layer then
+			create_layer()
 		end
-		const padding = face:FindFirstChildOfClass("UIPadding")
-		const left = padding and padding.PaddingLeft.Offset or 0
-		const right = padding and padding.PaddingRight.Offset or 0
-		const layer = New("CanvasGroup", {
-			Position = UDim2.fromOffset(-left, 0),
-			Size = UDim2.new(1, left + right, 1, 0),
-			BackgroundTransparency = 1,
-			ClipsDescendants = true,
-			Active = false,
-			ZIndex = 0,
-			Parent = face,
-		})
-		current = layer
-		const source = face:FindFirstChildOfClass("UICorner")
-		if source then
-			const corner = Corner(layer, 0)
-			corner.CornerRadius = source.CornerRadius
-			const changed = source:GetPropertyChangedSignal("CornerRadius"):Connect(function()
-				corner.CornerRadius = source.CornerRadius
-			end)
-			layer.Destroying:Once(function() changed:Disconnect() end)
+		layer.Visible = true
+		const wave = take_wave()
+		const object = wave.object
+		-- Overlapping waves get lighter, so fast presses do not build up into a solid color.
+		const strength = wave.strength / (1 + 0.35 * active)
+		if not wave.fade then
+			active += 1
 		end
+		wave.fade = nil
+		wave.started = os.clock()
+		object[wave.color] = Theme[color_key]
+		object.Position = UDim2.fromOffset(x / scale, y / scale)
+		object.Size = UDim2.fromOffset(diameter * 0.15, diameter * 0.15)
+		SetVisual(object, wave.alpha, 1 - strength)
 
-		const content = get_soft_content()
-		const wave = New(content and "ImageLabel" or "Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(x / scale, y / scale),
-			Size = UDim2.fromOffset(diameter * 0.15, diameter * 0.15),
-			BackgroundColor3 = Theme[color_key],
-			BackgroundTransparency = content and 1 or 0.88,
-			BorderSizePixel = 0,
-			Parent = layer,
-			ThemeTag = { BackgroundColor3 = color_key },
-		})
-		if content then
-			wave.ImageContent = content
-			wave.ImageColor3 = Theme[color_key]
-			wave.ImageTransparency = 0.72
-		else
-			Corner(wave, 0).CornerRadius = UDim.new(0.5, 0)
-		end
-
-		Tween(wave, { Size = UDim2.fromOffset(diameter, diameter) }, {
+		Tween(object, { Size = UDim2.fromOffset(diameter, diameter) }, {
 			Time = 0.7,
 			ProgressCurve = function(t)
 				return 1 - (1 - t) ^ 3
 			end,
 		})
-		const fade = Tween(layer, { GroupTransparency = 1 }, {
+		const fade = Tween(object, { [wave.alpha] = 1 }, {
 			Time = 0.7,
 			ProgressCurve = function(t)
 				const late = math.max(0, (t - 0.2) / 0.8)
 				return late * late * (3 - 2 * late)
 			end,
 		})
+		wave.fade = fade
 		fade.Completed:Once(function()
-			if current == layer then
-				current = nil
-				layer:Destroy()
+			if wave.fade ~= fade then
+				return
+			end
+			wave.fade = nil
+			active -= 1
+			if active == 0 then
+				layer.Visible = false
 			end
 		end)
 	end
