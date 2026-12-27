@@ -10623,7 +10623,7 @@ function Window:build_pill_tabs(shell, grip)
 			tween:Play()
 			return tween
 		end
-		return SpringTween(object, goal, 0.34, 0.86, 720)
+		return SpringTween(object, goal, 0.3, 1, 620)
 	end
 
 	function self:move_tab_pill(button, animate, resizing)
@@ -10633,6 +10633,8 @@ function Window:build_pill_tabs(shell, grip)
 		const count = #self.Tabs
 		const limit = compact and 18 + 12 * view / math.max(1, full + 20 * count) or 30
 		const spacing = math.clamp((view - content) / math.max(1, count), 12, limit)
+		const basis = math.max(1, full + 30 * count)
+		track.Size = UDim2.fromOffset(basis, 36)
 		local x, left, width, used = 0, 0, 0, 0
 		for index, tab in self.Tabs do
 			const selected = tab.Button == button
@@ -10644,13 +10646,14 @@ function Window:build_pill_tabs(shell, grip)
 				left, width = x, w
 			end
 			x += w + tab_gap
-			if moving and tab.pill_target == w and tab.pill_inner == inner then
+			-- Offsets drop fractions, so widths use scale to keep the text from jumping when they settle.
+			const size = UDim2.fromScale(w / basis, 1)
+			const row_size = UDim2.new(1, inner - w, 1, 0)
+			if moving and tab.pill_target == size and tab.pill_inner == inner then
 				continue
 			end
-			tab.pill_target, tab.pill_inner = w, inner
+			tab.pill_target, tab.pill_inner = size, inner
 			Tween(tab.Label, { TextTransparency = (selected or not compact) and 0 or 1 }, TweenInfo.new(moving and 0.12 or 0))
-			const size = UDim2.fromOffset(w, 36)
-			const row_size = UDim2.fromOffset(inner, 36)
 			if tab.pill_motion then
 				tab.pill_motion:Cancel()
 				tab.pill_motion = nil
@@ -10671,8 +10674,6 @@ function Window:build_pill_tabs(shell, grip)
 		end
 
 		const total = math.max(0, x - tab_gap)
-		const basis = math.max(1, full + 30 * count)
-		track.Size = UDim2.fromOffset(basis, 36)
 		scroll.CanvasSize = UDim2.fromOffset(total, 0)
 		-- When every tab fits, the highlight can overshoot the ends without being cut.
 		scroll.ClipsDescendants = total > view
