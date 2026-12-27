@@ -10553,6 +10553,8 @@ function Window:build_pill_tabs(shell, grip)
 		const basis = math.max(1, full + 30 * count)
 		track.Size = UDim2.fromOffset(basis, 36)
 		scroll.CanvasSize = UDim2.fromOffset(total, 0)
+		-- When every tab fits, the highlight can overshoot the ends without being cut.
+		scroll.ClipsDescendants = total > view
 		dock.Visible = total > 0 and view > 0
 		const target_width = math.min(total, view) + 10
 		if not moving or last_width ~= target_width then
