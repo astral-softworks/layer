@@ -8362,7 +8362,7 @@ function Elements:Keybind(opts)
 				or false
 		end
 		if isMenuToggleKey then
-			isActive = true
+			isActive = not Library.Open
 		end
 		return {
 			Label = opts.Text or "keybind",
