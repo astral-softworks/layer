@@ -4293,7 +4293,7 @@ local function watch_subpixel_origin(frame, strip, paint)
 	end)
 end
 
-local function subpixel_capsule(frame, handle, sidebar)
+local function subpixel_capsule(frame, handle)
 	local content = get_round_content(64)
 	if not content then
 		return
@@ -4334,48 +4334,37 @@ local function subpixel_capsule(frame, handle, sidebar)
 			bounds.X * frame.Position.X.Scale + frame.Position.X.Offset * scale,
 			bounds.Y * frame.Position.Y.Scale + frame.Position.Y.Offset * scale
 		) - Vector2.new(size.X * frame.AnchorPoint.X, size.Y * frame.AnchorPoint.Y)
-		if handle then
-			const bounds = size * (64 / 56)
-			const resolution = math.clamp(math.round(bounds.Y * 1.5 / 16) * 16, 32, 128)
-			const texture = get_round_content(resolution)
-			if texture then
-				cell = resolution
-				if content ~= texture then
-					content = texture
-					images[1].ImageContent = texture
-				end
+		const diameter = math.min(size.X, size.Y)
+		-- A texture much larger than the shape skips pixels when it is drawn, which leaves jagged edges.
+		const resolution = math.clamp(math.round(diameter * (64 / 56) * 1.5 / 16) * 16, 16, 128)
+		const texture = get_round_content(resolution)
+		if texture and content ~= texture then
+			cell = resolution
+			content = texture
+			for _, image in images do
+				image.ImageContent = texture
 			end
-			place_subpixel(images[1], origin, position + size * 0.5, bounds, cell)
+		end
+		if handle then
+			place_subpixel(images[1], origin, position + size * 0.5, size * (64 / 56), cell)
 			return
 		end
-		const diameter = math.min(size.X, size.Y)
 		const radius = diameter * 0.5
 		const cap = Vector2.new(diameter, diameter) * (64 / 56)
 		const first = position + Vector2.new(radius, radius)
-		const last = sidebar and Vector2.new(position.X + size.X - radius, first.Y) or position + size - Vector2.new(radius, radius)
-		place_subpixel(images[1], origin, first, cap, 64)
+		const last = Vector2.new(position.X + size.X - radius, first.Y)
+		place_subpixel(images[1], origin, first, cap, cell)
 		images[2].Visible = first ~= last
-		place_subpixel(images[2], origin, last, cap, 64)
-		if sidebar then
-			const left = math.floor(first.X)
-			const right = math.ceil(last.X)
-			const strip = images[3]
-			strip.Visible = right > left
-			if strip.Visible then
-				strip.Position = UDim2.fromScale((left - origin.X) / bounds.X, images[1].Position.Y.Scale)
-				strip.Size = UDim2.fromScale((right - left) / bounds.X, images[1].Size.Y.Scale)
-				strip.ImageRectOffset = Vector2.new(31, images[1].ImageRectOffset.Y)
-				strip.ImageRectSize = Vector2.new(2, images[1].ImageRectSize.Y)
-			end
-			return
-		end
-		const middle = Vector2.new(
-			size.X > size.Y and size.X - diameter or size.X,
-			size.X > size.Y and size.Y or size.Y - diameter
-		)
-		images[3].Visible = middle.X > 0 and middle.Y > 0
-		if images[3].Visible then
-			place_subpixel(images[3], origin, position + size * 0.5, middle, 32, 16)
+		place_subpixel(images[2], origin, last, cap, cell)
+		const left = math.floor(first.X)
+		const right = math.ceil(last.X)
+		const middle = images[3]
+		middle.Visible = right > left
+		if middle.Visible then
+			middle.Position = UDim2.fromScale((left - origin.X) / bounds.X, images[1].Position.Y.Scale)
+			middle.Size = UDim2.fromScale((right - left) / bounds.X, images[1].Size.Y.Scale)
+			middle.ImageRectOffset = Vector2.new(cell / 2 - 1, images[1].ImageRectOffset.Y)
+			middle.ImageRectSize = Vector2.new(2, images[1].ImageRectSize.Y)
 		end
 	end
 	if handle then
@@ -10493,7 +10482,7 @@ function Window:build_pill_tabs(shell, grip)
 		ThemeTag = { BackgroundColor3 = "FieldHover" },
 	})
 	Corner(marker, 18)
-	self.paint_pill = subpixel_capsule(marker, false, true)
+	self.paint_pill = subpixel_capsule(marker)
 	const tabs = New("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
@@ -11716,7 +11705,7 @@ function Library:Window(opts)
 			Parent = pill_clip,
 		})
 		Corner(pill, 18)
-		subpixel_capsule(pill, false, true)
+		subpixel_capsule(pill)
 		const native = game:GetService("TweenService")
 		const slide = TweenInfo.new(0.42, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 		local motion, goal
@@ -17922,6 +17911,8 @@ function Library:cursor_hud()
 			ThemeTag = { BackgroundColor3 = key },
 		})
 		Corner(fill, 0).CornerRadius = pill_radius
+		subpixel_capsule(track)
+		track.ZIndex = 2
 		subpixel_capsule(trail)
 		subpixel_capsule(fill)
 		return {
