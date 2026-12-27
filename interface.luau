@@ -5656,6 +5656,11 @@ function Elements:Toggle(opts)
 			SpringTween(fill, goal, 0.45, 0.5, 420)
 		end
 	end
+	-- A key tap can be shorter than the squeeze, so the thumb is let go on a timer.
+	const function tap_thumb()
+		press_thumb(true)
+		task.delay(0.12, press_thumb, false)
+	end
 	Track(hit.MouseButton1Down:Connect(function()
 		if api.Enabled ~= false then
 			press_thumb(true)
@@ -5777,6 +5782,9 @@ function Elements:Toggle(opts)
 				return
 			end
 			held_key = nil
+			if from_input == true then
+				tap_thumb()
+			end
 			api:Set(false, false, from_input == true)
 		end
 
@@ -5919,8 +5927,10 @@ function Elements:Toggle(opts)
 					return
 				end
 				held_key = name
+				tap_thumb()
 				api:Set(true, false, true)
 			else
+				tap_thumb()
 				api:Set(not state, false, true)
 			end
 		end))
