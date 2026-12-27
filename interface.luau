@@ -4393,7 +4393,7 @@ local function subpixel_capsule(frame, handle)
 		end
 	end)
 	paint()
-	return paint
+	return paint, images
 end
 local function get_soft_content()
 	if round_contents.soft then
@@ -17902,8 +17902,18 @@ function Library:cursor_hud()
 		library:Tag(skull, { ImageColor3 = "Highlight" })
 	end
 	local function meter_layer_size(ratio)
-		-- Keep the fill at least as wide as it is tall, so a low value is still a round dot.
-		return UDim2.new(ratio, ratio > 0 and meter_height * (1 - ratio) or 0, 1, 0)
+		-- The fill never gets narrower than it is tall, so a low value is still a round dot.
+		return UDim2.new(ratio, meter_height * (1 - ratio), 1, 0)
+	end
+
+	const function fade_meter_layer(layer, images, transparency, info)
+		if not images then
+			Tween(layer, { BackgroundTransparency = transparency }, info)
+			return
+		end
+		for _, image in images do
+			Tween(image, { ImageTransparency = transparency }, info)
+		end
 	end
 
 	local function make_meter(title, tint)
@@ -17942,16 +17952,19 @@ function Library:cursor_hud()
 		library:OnRepaint(paint_meter, row)
 		paint_meter()
 		Corner(row, meter_height / 2)
-		for _, layer in { trail, fill } do
-			Corner(layer, meter_height / 2)
-			subpixel_capsule(layer)
-		end
+		Corner(trail, meter_height / 2)
+		Corner(fill, meter_height / 2)
+		const _, trail_images = subpixel_capsule(trail)
+		const _, fill_images = subpixel_capsule(fill)
+		fade_meter_layer(fill, fill_images, 1, TweenInfo.new(0))
 		return {
 			Row = row,
 			Amount = amount,
 			AmountPosition = amount.Position,
 			Fill = fill,
+			FillImages = fill_images,
 			Trail = trail,
+			TrailImages = trail_images,
 			Max = 100,
 			Ratio = 0,
 		}
@@ -17970,6 +17983,9 @@ function Library:cursor_hud()
 	local meter_info = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	local readout_info = TweenInfo.new(0.19, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 	local trail_info = TweenInfo.new(0.42, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, 0.14)
+	-- An emptied bar shrinks to a dot first, then the dot fades away.
+	const fill_empty_info = TweenInfo.new(0.16, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, 0.24)
+	const trail_empty_info = TweenInfo.new(0.16, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, 0.54)
 
 	local function move_meter_trail(meter, previous_ratio)
 		if meter.LossTween then
@@ -17985,11 +18001,15 @@ function Library:cursor_hud()
 		local trail_start = math.max(meter.Trail.Size.X.Scale, previous_ratio, meter.Fill.Size.X.Scale)
 		meter.Trail.Size = meter_layer_size(trail_start)
 		meter.Trail.Visible = true
+		fade_meter_layer(meter.Trail, meter.TrailImages, 0, TweenInfo.new(0))
+		if meter.Ratio == 0 then
+			fade_meter_layer(meter.Trail, meter.TrailImages, 1, trail_empty_info)
+		end
 		local trail_tween = TweenService:Create(meter.Trail, trail_info, { Size = meter_layer_size(meter.Ratio) })
 		meter.LossTween = trail_tween
 		trail_tween.Completed:Once(function(playback)
 			if playback == Enum.PlaybackState.Completed and meter.LossTween == trail_tween then
-				meter.Trail.Visible = false
+				meter.Trail.Visible = meter.Ratio == 0
 				meter.LossTween = nil
 			end
 		end)
@@ -18007,7 +18027,11 @@ function Library:cursor_hud()
 			meter.Tween = nil
 		end
 		local size = meter_layer_size(meter.Ratio)
-		if animate and Library.Animations.Enabled ~= false and meter.Fill.Size ~= size then
+		animate = animate and Library.Animations.Enabled ~= false
+		const empty = meter.Ratio == 0
+		fade_meter_layer(meter.Fill, meter.FillImages, empty and 1 or 0,
+			animate and empty and fill_empty_info or TweenInfo.new(0))
+		if animate and meter.Fill.Size ~= size then
 			meter.Tween = TweenService:Create(meter.Fill, meter_info, { Size = size })
 			meter.Tween:Play()
 		else
