@@ -227,10 +227,10 @@ Library.Open = true
 
 Library.Animations = {
 	Enabled = true,
-	Window = 0.34,
+	Window = 0.26,
 	Popup = 0.26,
 	Tab = 0.32,
-	Modal = 0.32,
+	Modal = 0.24,
 	Section = 0.34,
 	Tooltip = 0.18,
 }
@@ -1877,7 +1877,7 @@ AttachScrollHint = function(scroller, opts)
 			return
 		end
 		const panel = hintParent()
-		if panel and panel:FindFirstChild("Atmosphere") then
+		if panel and (opts.Glow or panel:FindFirstChild("Atmosphere")) then
 			-- The glow gets stronger towards the bottom of the panel, so the fade does too.
 			const bottom = overlay.AbsolutePosition.Y + overlay.AbsoluteSize.Y - panel.AbsolutePosition.Y
 			const progress = math.clamp((bottom / math.max(1, panel.AbsoluteSize.Y) - 0.44) / 0.56, 0, 1)
@@ -2047,7 +2047,7 @@ AttachScrollHint = function(scroller, opts)
 		end
 
 		-- On glowing panels the fade ends where the list does, so the last row is never cut off hard.
-		if flushBottom and not opts.PanelEdge and parent:FindFirstChild("Atmosphere") then
+		if flushBottom and not opts.PanelEdge and (opts.Glow or parent:FindFirstChild("Atmosphere")) then
 			overlay.Size = UDim2.new(1, -2, 0, 44)
 			const scale = math.max(overlay.AbsoluteSize.Y / 44, 0.01)
 			const gap = (parent.AbsolutePosition.Y + parent.AbsoluteSize.Y - scroller.AbsolutePosition.Y - scroller.AbsoluteSize.Y) / scale
@@ -5999,8 +5999,8 @@ function Elements:Toggle(opts)
 		panel.SkipOpenSlide = true
 		panel.SkipCloseSlide = true
 		panel.EasingStyle = Enum.EasingStyle.Exponential
-		panel.OpenTimeScale = 1.85
-		panel.CloseTimeScale = 1.45
+		panel.OpenTimeScale = 0.9
+		panel.CloseTimeScale = 0.65
 		panel.Padding.PaddingTop = UDim.new(0, 8)
 		panel.Padding.PaddingBottom = UDim.new(0, 10)
 		panel.Padding.PaddingLeft = UDim.new(0, 12)
@@ -10076,7 +10076,7 @@ end
 local panelSlideDistance = 32
 
 local function PanelSlideInfo(show)
-	local duration = Library.Animations.Enabled == false and 0 or (show and 0.50 or 0.40)
+	local duration = Library.Animations.Enabled == false and 0 or (show and 0.26 or 0.18)
 	return TweenInfo.new(duration, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 end
 
@@ -21691,6 +21691,7 @@ function Library:ServerBrowser(opts)
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollHint = { Glow = true },
 		ScrollBarThickness = 0,
 		ScrollBarImageColor3 = Theme.AccentDim,
 		ScrollBarImageTransparency = 0.3,
