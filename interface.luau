@@ -4406,8 +4406,30 @@ local function subpixel_capsule(frame, handle, sidebar)
 	paint()
 	return paint
 end
-local function ButtonRipple(face, radiusOffset)
-	local rippleLayer
+local function get_soft_content()
+	if round_contents.soft then
+		return round_contents.soft
+	end
+	const paths, opacities = {}, {}
+	for ring = 32, 1, -1 do
+		const points = {}
+		for index = 0, 47 do
+			const angle = index * math.pi / 24
+			points[#points + 1] = 128 + math.cos(angle) * ring * 4
+			points[#points + 1] = 128 + math.sin(angle) * ring * 4
+		end
+		const edge = math.clamp((ring / 32 - 0.2) / 0.8, 0, 1)
+		paths[#paths + 1] = { points }
+		opacities[#opacities + 1] = math.round(255 * (1 - edge * edge * (3 - 2 * edge)))
+	end
+	const content = get_editable_icon("layer-soft-round", paths, 64, false, opacities)
+	round_contents.soft = content
+	return content
+end
+
+local function Ripple(face, color_key)
+	color_key = color_key or "Accent"
+	local current
 	return function(input)
 		if
 			BindingInputBlocked(input)
@@ -4418,85 +4440,77 @@ local function ButtonRipple(face, radiusOffset)
 			return
 		end
 
-		local size = face.AbsoluteSize
+		const size = face.AbsoluteSize
 		if size.X <= 0 or size.Y <= 0 then
 			return
 		end
-		local screenPosition = face.AbsolutePosition
-		local x = math.clamp(input.Position.X - screenPosition.X, 0, size.X)
-		local y = math.clamp(input.Position.Y - screenPosition.Y, 0, size.Y)
-		local radius = Vector2.new(math.max(x, size.X - x), math.max(y, size.Y - y)).Magnitude
-		local diameter = radius * 2.1
+		const x = math.clamp(input.Position.X - face.AbsolutePosition.X, 0, size.X)
+		const y = math.clamp(input.Position.Y - face.AbsolutePosition.Y, 0, size.Y)
+		const reach = Vector2.new(math.max(x, size.X - x), math.max(y, size.Y - y)).Magnitude
+		const scale = GetFrameRenderScale(face)
+		const diameter = reach * 3 / scale
 
-		if rippleLayer then
-			rippleLayer:Destroy()
+		if current then
+			current:Destroy()
 		end
-		local layer = New("CanvasGroup", {
-			Size = UDim2.fromScale(1, 1),
+		const padding = face:FindFirstChildOfClass("UIPadding")
+		const left = padding and padding.PaddingLeft.Offset or 0
+		const right = padding and padding.PaddingRight.Offset or 0
+		const layer = New("CanvasGroup", {
+			Position = UDim2.fromOffset(-left, 0),
+			Size = UDim2.new(1, left + right, 1, 0),
 			BackgroundTransparency = 1,
 			ClipsDescendants = true,
 			Active = false,
-			ZIndex = 2,
+			ZIndex = 0,
 			Parent = face,
 		})
-		rippleLayer = layer
-		Corner(layer, radiusOffset)
-		local wave = New("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(x / size.X, y / size.Y),
-			Size = UDim2.fromScale(0, 0),
-			BackgroundColor3 = Theme.Accent,
-			BackgroundTransparency = 0.88,
-			BorderSizePixel = 0,
-			Parent = layer,
-			ThemeTag = { BackgroundColor3 = "Accent" },
-		})
-		Corner(wave, 0).CornerRadius = UDim.new(0.5, 0)
-		const content = get_round_content(128)
-		if content then
-			wave.BackgroundTransparency = 1
-			const image = New("ImageLabel", {
-				BackgroundTransparency = 1,
-				ImageColor3 = Theme.Accent,
-				ImageTransparency = 0.88,
-				ResampleMode = Enum.ResamplerMode.Default,
-				Parent = layer,
-				ThemeTag = { ImageColor3 = "Accent" },
-			})
-			image.ImageContent = content
-			local strip
-			const function paint(_, offset)
-				const bounds = layer.AbsoluteSize
-				const origin = layer.AbsolutePosition
-				const size = Vector2.new(bounds.X * wave.Size.X.Scale, bounds.Y * wave.Size.Y.Scale)
-				image.Visible = size.X > 0 and size.Y > 0
-				if not image.Visible then
-					return
-				end
-				const center = origin + (offset or Library:_swipe_offset(strip)) + Vector2.new(bounds.X * wave.Position.X.Scale, bounds.Y * wave.Position.Y.Scale)
-				place_subpixel(image, origin, center, size * (64 / 56), 128)
-			end
-			strip = Library:_page_offset(layer, paint)
-			const changed = wave:GetPropertyChangedSignal("Size"):Connect(paint)
+		current = layer
+		const source = face:FindFirstChildOfClass("UICorner")
+		if source then
+			const corner = Corner(layer, 0)
+			corner.CornerRadius = source.CornerRadius
+			const changed = source:GetPropertyChangedSignal("CornerRadius"):Connect(function()
+				corner.CornerRadius = source.CornerRadius
+			end)
 			layer.Destroying:Once(function() changed:Disconnect() end)
-			paint()
 		end
 
-		Tween(wave, { Size = UDim2.fromScale(diameter / size.X, diameter / size.Y) }, {
-			Time = 0.40,
+		const content = get_soft_content()
+		const wave = New(content and "ImageLabel" or "Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(x / scale, y / scale),
+			Size = UDim2.fromOffset(diameter * 0.15, diameter * 0.15),
+			BackgroundColor3 = Theme[color_key],
+			BackgroundTransparency = content and 1 or 0.88,
+			BorderSizePixel = 0,
+			Parent = layer,
+			ThemeTag = { BackgroundColor3 = color_key },
+		})
+		if content then
+			wave.ImageContent = content
+			wave.ImageColor3 = Theme[color_key]
+			wave.ImageTransparency = 0.72
+		else
+			Corner(wave, 0).CornerRadius = UDim.new(0.5, 0)
+		end
+
+		Tween(wave, { Size = UDim2.fromOffset(diameter, diameter) }, {
+			Time = 0.7,
 			ProgressCurve = function(t)
-				return (1 - 2 ^ (-3 * t)) / 0.875
+				return 1 - (1 - t) ^ 3
 			end,
 		})
-		local fade = Tween(layer, { GroupTransparency = 1 }, {
-			Time = 0.40,
+		const fade = Tween(layer, { GroupTransparency = 1 }, {
+			Time = 0.7,
 			ProgressCurve = function(t)
-				return t * t * (3 - 2 * t)
+				const late = math.max(0, (t - 0.2) / 0.8)
+				return late * late * (3 - 2 * late)
 			end,
 		})
 		fade.Completed:Once(function()
-			if rippleLayer == layer then
-				rippleLayer = nil
+			if current == layer then
+				current = nil
 				layer:Destroy()
 			end
 		end)
@@ -4536,6 +4550,7 @@ local function MakeButton(parent, opts, size, order)
 	text.TextTruncate = Enum.TextTruncate.AtEnd
 	text.ZIndex = 3
 	Hover(btn, face, "Field", "FieldHover")
+	const ripple = Ripple(face)
 	const function release()
 		if corner.CornerRadius.Offset ~= button_face_height / 2 then
 			Tween(corner, { CornerRadius = UDim.new(0, button_face_height / 2) }, TweenInfo.new(0.32))
@@ -4544,6 +4559,7 @@ local function MakeButton(parent, opts, size, order)
 	Track(btn.InputBegan:Connect(function(input)
 		const pressed = input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
 		if state.Enabled and pressed then
+			ripple(input)
 			Tween(corner, { CornerRadius = UDim.new(0, 8) }, TweenInfo.new(0.14))
 		end
 	end))
@@ -5604,6 +5620,7 @@ function Elements:Toggle(opts)
 			press_thumb(true)
 		end
 	end))
+	Track(hit.InputBegan:Connect(Ripple(row)))
 	Track(hit.MouseButton1Up:Connect(function()
 		press_thumb(false)
 	end))
@@ -6406,6 +6423,7 @@ function Elements:Dropdown(opts)
 		BorderSizePixel = 0,
 		Parent = shell,
 	})
+	Track(button.InputBegan:Connect(Ripple(shell)))
 	local value = Label(button, "", Theme.TextBright)
 	value.Position = UDim2.fromOffset(14, 0)
 	value.Size = UDim2.new(1, -48, 1, 0)
@@ -9213,6 +9231,9 @@ function Window:Tab(name, icon)
 		self.layout_pill()
 	end
 
+	if side or pill then
+		Track(button.InputBegan:Connect(Ripple(button)))
+	end
 	Track(button.Activated:Connect(function()
 		self:SetTab(tab)
 	end))
@@ -19507,7 +19528,7 @@ function Library:PlayerMenu(opts)
 		local enabled = true
 		local hovered = false
 		buttonText.ZIndex = 3
-		local ripple = ButtonRipple(visual, 14)
+		local ripple = Ripple(visual)
 		connect(button.InputBegan, function(input)
 			if enabled then
 				ripple(input)
@@ -21876,6 +21897,7 @@ function Library:ServerBrowser(opts)
 			Parent = joinFrame,
 		})
 
+		Track(joinBtn.InputBegan:Connect(Ripple(joinFrame, "Window")))
 		const entry = { frame = row, players = players, meta = meta, server = server }
 		Track(joinBtn.Activated:Connect(function()
 			const server = entry.server
