@@ -4485,22 +4485,11 @@ local function Ripple(face, color_key, full_width)
 		return wave
 	end
 
-	return function(input)
-		if
-			BindingInputBlocked(input)
-			or not IsInteractive(face)
-			or Library.Animations.Enabled == false
-			or input.UserInputType ~= Enum.UserInputType.MouseButton1
-		then
-			return
-		end
-
+	const function spread(x, y, color, position)
 		const size = face.AbsoluteSize
-		if size.X <= 0 or size.Y <= 0 then
+		if Library.Animations.Enabled == false or size.X <= 0 or size.Y <= 0 then
 			return
 		end
-		const x = math.clamp(input.Position.X - face.AbsolutePosition.X, 0, size.X)
-		const y = math.clamp(input.Position.Y - face.AbsolutePosition.Y, 0, size.Y)
 		const reach = Vector2.new(math.max(x, size.X - x), math.max(y, size.Y - y)).Magnitude
 		const scale = GetFrameRenderScale(face)
 		-- A tab can widen while its ripple spreads.
@@ -4519,8 +4508,8 @@ local function Ripple(face, color_key, full_width)
 		end
 		wave.fade = nil
 		wave.started = os.clock()
-		object[wave.color] = Theme[color_key]
-		object.Position = UDim2.fromOffset(x / scale, y / scale)
+		object[wave.color] = color or Theme[color_key]
+		object.Position = position or UDim2.fromOffset(x / scale, y / scale)
 		object.Size = UDim2.fromOffset(diameter * 0.15, diameter * 0.15)
 		SetVisual(object, wave.alpha, 1 - strength)
 
@@ -4549,6 +4538,21 @@ local function Ripple(face, color_key, full_width)
 			end
 		end)
 	end
+
+	return function(input)
+		if
+			BindingInputBlocked(input)
+			or not IsInteractive(face)
+			or input.UserInputType ~= Enum.UserInputType.MouseButton1
+		then
+			return
+		end
+		const position, size = face.AbsolutePosition, face.AbsoluteSize
+		spread(
+			math.clamp(input.Position.X - position.X, 0, size.X),
+			math.clamp(input.Position.Y - position.Y, 0, size.Y)
+		)
+	end, spread
 end
 
 local button_slot_height, button_face_height, button_gap = 34, 32, 8
@@ -12478,150 +12482,56 @@ function Library:_ScheduleMiniNotificationExpiry(entry)
 	entry.ExpiryTask = task.delay(math.max(0, entry.Expires - os.clock()), expire)
 end
 
-function Library:_ReflowMiniNotifications(animate)
+local mini_padding_x, mini_padding_y, mini_gap = 18, 9, 6
+local mini_radius = (Theme.TextSize + 4) / 2 + mini_padding_y
+
+function Library:_ReflowMiniNotifications()
 	local offset = 0
 	for _, entry in self.MiniNotifications or {} do
 		if not entry.Dead then
-			if entry.Motion then
-				entry.Motion:Cancel()
-				entry.Motion = nil
-			end
-			entry.StackY = entry.StackY or entry.Frame.Position.Y.Offset
-			entry.TargetY = offset
-			if not animate then
-				entry.StackY = offset
-				entry.Frame.Position = UDim2.new(0.5, 0, 0, offset)
-			end
-
-			offset = offset + entry.Height - 6 + 3
+			entry.Y.Target = offset
+			offset += entry.Height.Target + mini_gap
 		end
 	end
 end
 
-local function FollowMiniNotificationSize(entry, frame, targetSize, dt)
-	if not targetSize then
+-- A changed target keeps the current speed, so quick changes never restart the motion.
+const function step_mini_spring(spring, damping, dt)
+	if spring.Value == spring.Target then
 		return
 	end
-	local motion = entry.SizeTransitions[frame]
-	if motion and motion.Elapsed == 0.18 and motion.Target == targetSize and frame.Size == targetSize then
+	if Library.Animations.Enabled == false then
+		spring.Value, spring.Speed = spring.Target, 0
 		return
 	end
-	if not motion or motion.Target ~= targetSize then
-		motion = { Start = frame.Size, Target = targetSize, Elapsed = 0 }
-		entry.SizeTransitions[frame] = motion
+	const stiffness = 380
+	const drag = 2 * damping * math.sqrt(stiffness)
+	const steps = math.ceil(dt * 240)
+	const step = dt / steps
+	for _ = 1, steps do
+		spring.Speed += ((spring.Target - spring.Value) * stiffness - spring.Speed * drag) * step
+		spring.Value += spring.Speed * step
 	end
-	motion.Elapsed = math.min(0.18, motion.Elapsed + dt)
-	local t = motion.Elapsed / 0.18
-	local size = t >= 1 and targetSize or motion.Start:Lerp(targetSize, SpatialProgress(t))
-	if frame.Size ~= size then
-		frame.Size = size
-	end
-end
-
-local mini_padding_x, mini_padding_y = 16, 8
-
-local function BeginMiniNotificationCountRoll(entry)
-	local previous = entry.DisplayedCount or 1
-	if entry.CountRollElapsed or previous >= (entry.CountTarget or 1) then
-		return
-	end
-	local nextCount = previous + 1
-	entry.CountViewport.Visible = true
-	entry.CountPrevious.Text = previous > 1 and "x" .. previous or ""
-	entry.CountPrevious.Visible = previous > 1
-	entry.CountText.Text = "x" .. nextCount
-	entry.DisplayedCount = nextCount
-	entry.CountRollElapsed = 0
-
-	entry.CountRollDuration = math.max(0.05, 0.075 - (entry.CountTarget - nextCount) * 0.002)
-	entry.CountText.Position = UDim2.new(0, 0, 0.5, 8)
-	entry.CountPrevious.Position = UDim2.new(0, 0, 0.5, 0)
-	SetVisual(entry.CountText, "TextTransparency", 0.65)
-	SetVisual(entry.CountPrevious, "TextTransparency", 0)
-end
-
-local function PublishMiniNotificationCount(entry)
-	local count = entry.PendingCount or 1
-	local width, height = entry.TargetTextWidth, entry.TargetTextHeight
-	local countWidth, gap = entry.PendingCountWidth or 0, entry.PendingCountGap or 0
-	entry.Text.Text = entry.Message
-	entry.Text.AnchorPoint = Vector2.new(0, 0.5)
-	entry.Text.Position = UDim2.new(0, mini_padding_x, 0.5, 0)
-	entry.Text.Size = UDim2.fromOffset(math.max(1, width - countWidth - gap), height)
-	entry.Text.Visible = true
-	entry.CountViewport.Size = UDim2.fromOffset(countWidth, entry.Text.TextSize + 4)
-	entry.CountViewport.Position = UDim2.new(0, mini_padding_x + width - countWidth, 0.5, 0)
-	entry.CountTarget = count
-	entry.DisplayedCount = entry.DisplayedCount or 1
-	BeginMiniNotificationCountRoll(entry)
-	entry.PendingText = nil
-end
-
-local function StepMiniNotificationCount(entry, dt)
-	local elapsed = entry.CountRollElapsed
-	if elapsed == nil then
-		BeginMiniNotificationCountRoll(entry)
-		elapsed = entry.CountRollElapsed
-		if elapsed == nil then
-			return
-		end
-	end
-	local duration = entry.CountRollDuration
-	elapsed = math.min(duration, elapsed + dt)
-	local t = elapsed / duration
-	local eased = EffectsProgress(t)
-	entry.CountText.Position = UDim2.new(0, 0, 0.5, math.round(8 * (1 - eased)))
-	entry.CountPrevious.Position = UDim2.new(0, 0, 0.5, -math.round(8 * eased))
-	SetVisual(entry.CountText, "TextTransparency", 0.65 * (1 - eased))
-	SetVisual(entry.CountPrevious, "TextTransparency", eased)
-	if t >= 1 then
-		entry.CountPrevious.Visible = false
-	end
-	entry.CountRollElapsed = t < 1 and elapsed or nil
-	if t >= 1 then
-		BeginMiniNotificationCountRoll(entry)
+	if math.abs(spring.Target - spring.Value) < 0.05 and math.abs(spring.Speed) < 1 then
+		spring.Value, spring.Speed = spring.Target, 0
 	end
 end
 
 function Library:_StepMiniNotificationStack(deltaTime)
-	local dt = math.max(tonumber(deltaTime) or 1 / 60, 0)
-	local previousBottom
+	const dt = math.clamp(tonumber(deltaTime) or 1 / 60, 0.001, 0.1)
 	for _, entry in self.MiniNotifications or {} do
 		if not entry.Dead then
-			entry.SizeTransitions = entry.SizeTransitions or {}
-			FollowMiniNotificationSize(entry, entry.Frame, entry.TargetFrameSize, dt)
-			FollowMiniNotificationSize(entry, entry.Surface, entry.TargetSurfaceSize, dt)
-
-			if
-				entry.PendingText
-				and entry.PendingTextReady
-				and entry.TargetFrameSize
-				and entry.Frame.Size.X.Offset >= entry.TargetFrameSize.X.Offset - 0.5
-				and entry.Surface.Size.Y.Offset >= entry.TargetSurfaceSize.Y.Offset - 0.5
-			then
-				PublishMiniNotificationCount(entry)
+			step_mini_spring(entry.Width, 0.78, dt)
+			step_mini_spring(entry.Height, 1, dt)
+			step_mini_spring(entry.Y, 1, dt)
+			const size = UDim2.fromOffset(math.max(entry.Width.Value, entry.Height.Value), entry.Height.Value)
+			const position = UDim2.new(0.5, 0, 0, entry.Y.Value)
+			if entry.Frame.Size ~= size then
+				entry.Frame.Size = size
 			end
-			StepMiniNotificationCount(entry, dt)
-			local target = entry.TargetY or 0
-			local current = entry.StackY or entry.Frame.Position.Y.Offset
-			local motion = entry.StackTransition
-			if not motion or motion.Target ~= target then
-				motion = { Start = current, Target = target, Elapsed = 0 }
-				entry.StackTransition = motion
-			end
-			motion.Elapsed = math.min(0.22, motion.Elapsed + dt)
-			local t = motion.Elapsed / 0.22
-			local y = t >= 1 and target or motion.Start + (target - motion.Start) * SpatialProgress(t)
-
-			if previousBottom then
-				y = math.max(y, previousBottom + 3)
-			end
-			entry.StackY = y
-			local position = UDim2.new(0.5, 0, 0, y)
 			if entry.Frame.Position ~= position then
 				entry.Frame.Position = position
 			end
-			previousBottom = y + math.max(entry.Height, entry.Frame.Size.Y.Offset) - 6
 		end
 	end
 end
@@ -12935,187 +12845,48 @@ end
 
 function Library:_LayoutMiniNotification(entry)
 	entry.LayoutTicket = (entry.LayoutTicket or 0) + 1
-	local ticket = entry.LayoutTicket
-	local message = entry.Message .. (entry.Count > 1 and ("  x" .. entry.Count) or "")
-	entry.PendingText = message
-	entry.PendingCount = entry.Count
-	entry.PendingTextReady = false
-	local rearCount = math.min(entry.Count - 1, 2)
-	local depth = rearCount > 0 and (4 + (rearCount - 1) * 3) or 0
-	entry.BackPositionMotions = entry.BackPositionMotions or {}
-	entry.BackSizeTargets = entry.BackSizeTargets or {}
-	entry.BackSizeMotions = entry.BackSizeMotions or {}
-	local info = TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-	local function placeBack(frame, visible, offset, z)
-		local wasVisible = frame.Visible
-		frame.Visible = visible
-		if not visible then
+	const ticket = entry.LayoutTicket
+	task.spawn(function()
+		const text, count = entry.Text, entry.CountText
+		const scale = math.max(self:GetInterfaceScale(), 0.05)
+		const max_width = math.max(40, math.min(320, GetDragViewportSize().X / scale - 48))
+		local count_space = 0
+		if entry.Count > 1 then
+			-- Zeros keep the width steady while the number changes.
+			const digits = string.rep("0", #tostring(entry.Count))
+			count_space = math.ceil(MeasureRenderedTextWidth(count, "x" .. digits)) + 2 + 10
+		end
+		local width = math.ceil(MeasureRenderedTextWidth(text, entry.Message)) + 2
+		local height = text.TextSize + 4
+		const room = max_width - count_space
+		const wrapped = width > room
+		if wrapped then
+			const params = New("GetTextBoundsParams", {
+				Text = entry.Message,
+				Font = text.FontFace,
+				Size = text.TextSize,
+				Width = room,
+			})
+			const ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+			params:Destroy()
+			width = room
+			height = ok and math.ceil(bounds.Y) + 2 or height * math.ceil(#entry.Message / 40)
+		end
+		if entry.Dead or self.Destroyed or ticket ~= entry.LayoutTicket then
 			return
 		end
-		frame.ZIndex = z
-		if not wasVisible then
-			entry.BackPositionMotions[frame] = Tween(frame, { Position = UDim2.new(0.5, 0, 0, offset) }, info)
-		end
-		CancelNativeGroupTween(frame)
-		SetGroupTransparency(frame, 0.12)
-	end
-	placeBack(entry.BackOne, entry.Count >= 2, 18, 3)
-	placeBack(entry.BackTwo, entry.Count >= 3, 21, 2)
-	local function apply(width, height)
-		entry.TargetTextWidth, entry.TargetTextHeight = width, height
+
+		text.TextWrapped = wrapped
+		text.Size = UDim2.new(0, width, 1, 0)
+		count.Position = UDim2.fromOffset(mini_padding_x + width + 10, 0)
+		count.Size = UDim2.new(0, count_space, 1, 0)
+		entry.Width.Target = width + count_space + mini_padding_x * 2
+		entry.Height.Target = height + mini_padding_y * 2
+		self:_ReflowMiniNotifications()
 		if not entry.LayoutReady then
-			entry.Text.Size = UDim2.fromOffset(width, height)
-		end
-		local cardHeight = height + mini_padding_y * 2
-		local surfaceSize = UDim2.new(1, 0, 0, cardHeight)
-		local frameSize = UDim2.fromOffset(width + mini_padding_x * 2, cardHeight + depth + 6)
-		entry.TargetFrameSize = frameSize
-		entry.TargetSurfaceSize = surfaceSize
-		if not entry.LayoutReady then
-			entry.Frame.Size = frameSize
-			entry.Surface.Size = surfaceSize
 			entry.LayoutReady = true
-		end
-		local function resizeBack(frame, inset)
-			local target = UDim2.new(1, -inset, 0, cardHeight - 8)
-			if frame.Visible and entry.BackSizeTargets[frame] == target then
-				return
-			end
-			local previous = entry.BackSizeMotions[frame]
-			if previous then
-				previous:Cancel()
-			end
-			if frame.Visible then
-				local motion = Tween(frame, { Size = target }, info)
-				entry.BackSizeMotions[frame] = motion
-				entry.BackSizeTargets[frame] = target
-			else
-				frame.Size = UDim2.new(1, 0, 0, cardHeight)
-				entry.BackSizeMotions[frame] = nil
-				entry.BackSizeTargets[frame] = nil
-			end
-		end
-		resizeBack(entry.BackOne, 16)
-		resizeBack(entry.BackTwo, 28)
-		entry.Height = cardHeight + depth + 6
-		self:_ReflowMiniNotifications(true)
-	end
-
-	local currentHeight = entry.Text.Size.Y.Offset
-	if not entry.LayoutReady then
-		apply(math.max(40, entry.Text.Size.X.Offset), math.max(currentHeight, Theme.TextSize + 4))
-	else
-		entry.Height = math.max(entry.Height, entry.Surface.Size.Y.Offset + depth + 6)
-		self:_ReflowMiniNotifications(true)
-	end
-	if entry.MeasureBusy then
-		entry.MeasureDirty = true
-		return
-	end
-	entry.MeasureBusy = true
-	entry.MeasureDirty = false
-	task.defer(function()
-		local ok, err = xpcall(function()
-			if entry.Dead or self.Destroyed or ticket ~= entry.LayoutTicket then
-				return
-			end
-			local renderScale = math.max(self:GetInterfaceScale(), 0.05)
-			local viewport = GetDragViewportSize()
-			local maxWidth = math.max(40, math.min(320, viewport.X / renderScale - 48))
-			local probe = entry.MeasureLabel
-			if not probe then
-				probe = New("TextLabel", {
-					Visible = false,
-					BackgroundTransparency = 1,
-					RichText = false,
-					Text = message,
-					TextSize = entry.Text.TextSize,
-					Font = entry.Text.Font,
-					TextWrapped = false,
-					AutomaticSize = Enum.AutomaticSize.XY,
-					Size = UDim2.fromOffset(0, 0),
-					Parent = self.FeedbackGui,
-				})
-				entry.MeasureLabel = probe
-			end
-			probe.FontFace = entry.Text.FontFace
-			probe.Text, probe.TextSize = message, entry.Text.TextSize
-			probe.TextWrapped = false
-			probe.AutomaticSize = Enum.AutomaticSize.XY
-			probe.Size = UDim2.fromOffset(0, 0)
-			RunService.RenderStepped:Wait()
-			if entry.Dead or self.Destroyed or ticket ~= entry.LayoutTicket then
-				return
-			end
-			local bounds = probe.TextBounds
-			if bounds.X <= 0 then
-				RunService.RenderStepped:Wait()
-				if entry.Dead or self.Destroyed or ticket ~= entry.LayoutTicket then
-					return
-				end
-				bounds = probe.TextBounds
-			end
-			local width = math.min(maxWidth, math.max(1, bounds.X + 2))
-			local wrapped = bounds.X + 2 > maxWidth
-			if wrapped then
-				probe.TextWrapped = true
-				probe.AutomaticSize = Enum.AutomaticSize.Y
-				probe.Size = UDim2.fromOffset(width, 0)
-				RunService.RenderStepped:Wait()
-				if entry.Dead or self.Destroyed or ticket ~= entry.LayoutTicket then
-					return
-				end
-				bounds = probe.TextBounds
-			end
-			if bounds.X <= 0 then
-				width = math.min(maxWidth, math.max(40, #message * entry.Text.TextSize * 0.65))
-			end
-			local count = entry.PendingCount or 1
-			local suffixWidth, gap = 0, 0
-			if count > 1 then
-				local value = tostring(count)
-				suffixWidth = math.ceil(
-					math.max(
-						MeasureRenderedTextWidth(entry.CountText, "x" .. value),
-						MeasureRenderedTextWidth(entry.CountText, "x" .. string.rep("0", #value))
-					)
-				) + 12
-				gap = 8
-			end
-			local messageWidth = math.ceil(MeasureRenderedTextWidth(entry.Text, entry.Message)) + 2
-			if entry.Dead or self.Destroyed or ticket ~= entry.LayoutTicket then
-				return
-			end
-
-			width = math.min(maxWidth, messageWidth + suffixWidth + gap)
-			wrapped = messageWidth + suffixWidth + gap > maxWidth
-			local messageHeight = entry.Text.TextSize + 4
-			if wrapped then
-				probe.Text = entry.Message
-				probe.TextWrapped = true
-				probe.AutomaticSize = Enum.AutomaticSize.Y
-				probe.Size = UDim2.fromOffset(math.max(1, width - suffixWidth - gap), 0)
-				RunService.RenderStepped:Wait()
-				if entry.Dead or self.Destroyed or ticket ~= entry.LayoutTicket then
-					return
-				end
-				messageHeight = math.max(messageHeight, probe.TextBounds.Y + 2)
-			end
-			entry.PendingCountWidth, entry.PendingCountGap = suffixWidth, gap
-			entry.Text.TextWrapped = wrapped
-			entry.RenderedSizeReady = true
-			apply(width, messageHeight)
-			entry.PendingTextReady = true
-		end, function(message)
-			return debug.traceback(tostring(message), 2)
-		end)
-		entry.MeasureBusy = false
-		if not ok and not entry.Dead and not self.Destroyed then
-			warn("UI | MiniNotify measurement failed:\n" .. tostring(err))
-		end
-		if entry.MeasureDirty and not entry.Dead and not self.Destroyed then
-			entry.MeasureDirty = false
-			self:_LayoutMiniNotification(entry)
+			Tween(text, { TextTransparency = 0 }, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+			entry.Pulse()
 		end
 	end)
 end
@@ -13133,21 +12904,16 @@ function Library:_CreateMiniNotification(opts, duration)
 	end
 	for index, existing in self.MiniNotifications do
 		if not existing.Dead and existing.Message == message and existing.Color == opts.Color then
-			existing.Count = existing.Count + 1
-
-			existing.Expires = os.clock()
-				+ math.max(
-					FeedbackDuration(opts.Duration, 2),
-					(existing.Count - (existing.DisplayedCount or 1)) * 0.09 + 0.2
-				)
+			existing.Count += 1
+			existing.CountText.Text = "x" .. existing.Count
+			existing.Expires = os.clock() + FeedbackDuration(opts.Duration, 2)
 			existing.Closing = false
 			existing.RemoveAt = nil
-
-			TweenGroupTransparency(
-				existing.Frame,
-				0,
-				TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			)
+			existing.Show(true)
+			if existing.Count == 2 then
+				Tween(existing.CountText, { TextTransparency = 0 }, TweenInfo.new(0.22))
+			end
+			existing.Pulse()
 			self:_LayoutMiniNotification(existing)
 			self:_ScheduleMiniNotificationExpiry(existing)
 			if opts.Sound ~= false then
@@ -13156,107 +12922,76 @@ function Library:_CreateMiniNotification(opts, duration)
 			return existing
 		end
 	end
-	local card = New("CanvasGroup", {
-		Visible = true,
+	const height = mini_radius * 2
+	const card = New("CanvasGroup", {
 		GroupTransparency = 1,
-		Size = UDim2.fromOffset(100, 36),
+		Size = UDim2.fromOffset(height, height),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Parent = self.MiniNotificationHolder,
-	})
-	local function layer(inset, offset, z, alpha, surface_key)
-		local frame = New(if alpha then "CanvasGroup" else "Frame", {
-			Size = UDim2.new(1, -inset, 0, 36),
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, offset),
-			BackgroundColor3 = Theme[surface_key],
-			BackgroundTransparency = 0,
-			GroupTransparency = alpha,
-			BorderSizePixel = 0,
-			ClipsDescendants = true,
-			ZIndex = z,
-			Parent = card,
-			ThemeTag = { BackgroundColor3 = surface_key },
-		})
-		Corner(frame, 20)
-		local border = New("Frame", {
-			Size = UDim2.new(1, -2, 1, -2),
-			Position = UDim2.fromOffset(1, 1),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			ZIndex = z,
-			Parent = frame,
-		})
-		Corner(border, 19)
-		Library:Tag(Stroke(border, Theme.GroupBorder, 1, 0.48), { Color = "GroupBorder" })
-		return frame
-	end
-	local backTwo = layer(0, 6, 2, 0.12, "Section")
-	local backOne = layer(0, 6, 3, 0.12, "Section")
-	backOne.Visible, backTwo.Visible = false, false
-	local function createSurface()
-		local surface = layer(0, 6, 4, nil, "Group")
-		local text = Label(surface, message, opts.Color or Theme.TextBright, Theme.TextSize, Theme.FontMedium)
-
-		text.Visible = false
-		text.RichText = false
-		text.TextWrapped = true
-		text.TextXAlignment = Enum.TextXAlignment.Center
-		text.Position = UDim2.fromOffset(mini_padding_x, mini_padding_y)
-		text.Size = UDim2.fromOffset(80, Theme.TextSize + 4)
-		text.ZIndex = 5
-		if opts.Color then
-			Library:Tag(text, { TextColor3 = false })
-		end
-		return surface, text
-	end
-	local surface, text = createSurface()
-	local countViewport = New("Frame", {
-		BackgroundColor3 = Theme.FieldHover,
+		Position = UDim2.new(0.5, 0, 0, -height),
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Visible = false,
-		Active = false,
-		ZIndex = 5,
-		Parent = surface,
-		ThemeTag = { BackgroundColor3 = "FieldHover" },
+		Parent = self.MiniNotificationHolder,
 	})
-	Corner(countViewport, 11)
-
-	local function countLabel()
-		local label = Label(countViewport, "", opts.Color or Theme.TextBright, Theme.TextSize, Theme.FontMedium)
+	Corner(card, mini_radius)
+	const card_scale = New("UIScale", { Scale = 0.8, Parent = card })
+	const function mini_label(value)
+		const label = Label(card, value, Theme.TextBright, Theme.TextSize, Theme.Font)
 		label.RichText = false
-		label.AnchorPoint = Vector2.new(0, 0.5)
-		label.Size = UDim2.fromScale(1, 1)
-		label.Position = UDim2.fromScale(0, 0.5)
-		label.TextXAlignment = Enum.TextXAlignment.Center
-		label.ZIndex = 5
-		if opts.Color then
-			Library:Tag(label, { TextColor3 = false })
-		end
+		label.TextTransparency = 1
+		label.ZIndex = 2
 		return label
 	end
-	local countText, countPrevious = countLabel(), countLabel()
-	countPrevious.Visible = false
-	local library = self
-	local entry = {
+	const text = mini_label(message)
+	text.Position = UDim2.fromOffset(mini_padding_x, 0)
+	const count_text = mini_label("")
+
+	const function paint()
+		local surface = self:floating_color()
+		if opts.Color then
+			surface = surface:Lerp(opts.Color, 0.14)
+		end
+		card.BackgroundColor3 = surface
+		text.TextColor3 = self:ReadableThemeColor(opts.Color or Theme.TextBright, surface, 4.5)
+		count_text.TextColor3 = self:ReadableThemeColor(opts.Color or Theme.TextDim, surface, 4.5)
+	end
+	for _, label in { text, count_text } do
+		self:Tag(label, { TextColor3 = false })
+	end
+	self:Tag(card, { BackgroundColor3 = false })
+	self:OnRepaint(paint, card)
+	paint()
+
+	const library = self
+	local entry
+	const _, spread = Ripple(card, nil, function()
+		return entry.Width.Target
+	end)
+	entry = {
 		Frame = card,
-		Surface = surface,
 		Text = text,
-		CountText = countText,
-		CountPrevious = countPrevious,
-		CountViewport = countViewport,
-		BackOne = backOne,
-		BackTwo = backTwo,
-		Height = Theme.TextSize + 4 + mini_padding_y * 2 + 6,
+		CountText = count_text,
+		Width = { Value = height, Target = height, Speed = 0 },
+		Height = { Value = height, Target = height, Speed = 0 },
+		Y = { Value = -height, Target = 0, Speed = 0 },
 		Message = message,
 		Color = opts.Color,
 		Count = 1,
 		Expires = os.clock() + FeedbackDuration(opts.Duration, 2),
 	}
+	function entry.Pulse()
+		const size = card.AbsoluteSize
+		spread(size.X * 0.5, size.Y * 0.5, opts.Color, UDim2.fromScale(0.5, 0.5))
+	end
+	function entry.Show(visible, on_complete)
+		const animated = library.Animations.Enabled ~= false
+		TweenGroupTransparency(
+			card,
+			visible and 0 or 1,
+			TweenInfo.new(animated and 0.2 or 0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			on_complete
+		)
+		SpringTween(card_scale, { Scale = visible and 1 or 0.88 }, animated and 0.4 or 0, visible and 0.75 or 1, 380)
+	end
 	function entry:Destroy()
 		if self.Dead then
 			return
@@ -13266,33 +13001,9 @@ function Library:_CreateMiniNotification(opts, duration)
 			pcall(task.cancel, self.ExpiryTask)
 		end
 		self.ExpiryTask = nil
-		if self.Motion then
-			self.Motion:Cancel()
-		end
-		if self.EntryMotion then
-			self.EntryMotion:Cancel()
-		end
-		if self.SizeMotion then
-			self.SizeMotion:Cancel()
-		end
-		if self.SurfaceSizeMotion then
-			self.SurfaceSizeMotion:Cancel()
-		end
-		for _, motion in self.BackPositionMotions or {} do
-			motion:Cancel()
-		end
-		for _, motion in self.BackSizeMotions or {} do
-			motion:Cancel()
-		end
 		CancelNativeGroupTween(self.Frame)
-		CancelNativeGroupTween(self.BackOne)
-		CancelNativeGroupTween(self.BackTwo)
-		if self.MeasureLabel then
-			self.MeasureLabel:Destroy()
-			self.MeasureLabel = nil
-		end
 		self.Frame:Destroy()
-		library:_ReflowMiniNotifications(true)
+		library:_ReflowMiniNotifications()
 	end
 	function entry:Dismiss()
 		if self.Dead or self.Closing then
@@ -13307,16 +13018,11 @@ function Library:_CreateMiniNotification(opts, duration)
 				self:Destroy()
 			end
 		end)
-		TweenGroupTransparency(
-			self.Frame,
-			1,
-			TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
-			function()
-				if self.Closing then
-					self:Destroy()
-				end
+		self.Show(false, function()
+			if self.Closing then
+				self:Destroy()
 			end
-		)
+		end)
 	end
 	local limit = tonumber(self.MiniNotificationLimit)
 	if limit and limit >= 1 and limit < math.huge then
@@ -13325,12 +13031,10 @@ function Library:_CreateMiniNotification(opts, duration)
 		end
 	end
 
-	entry.StackY = -(entry.Height - 6 + 3)
-	card.Position = UDim2.new(0.5, 0, 0, entry.StackY)
 	table.insert(self.MiniNotifications, 1, entry)
 	self:_LayoutMiniNotification(entry)
 	self:_ScheduleMiniNotificationExpiry(entry)
-	TweenGroupTransparency(card, 0, TweenInfo.new(0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.Out))
+	entry.Show(true)
 	if opts.Sound ~= false then
 		self:_PlayMiniNotificationSound()
 	end
