@@ -20718,7 +20718,7 @@ function Library:PlayerMenu(opts)
 		if padding then
 			contentBottom = contentBottom + padding.PaddingBottom.Offset + padding.PaddingBottom.Scale * viewportHeight
 		end
-		return math.clamp(top - 6, 0, math.max(0, contentBottom - viewportHeight))
+		return math.clamp(top - 2, 0, math.max(0, contentBottom - viewportHeight))
 	end
 
 	local function selectedCardAnchorValid()
