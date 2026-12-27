@@ -5043,6 +5043,9 @@ function Library:_play_click(enabled: boolean?)
 	if self.Destroyed or self.LoadingConfig then
 		return
 	end
+	for _, atmosphere in self.atmospheres do
+		atmosphere:pulse(1.25)
+	end
 	const key = enabled == nil and "click" or (enabled and "on" or "off")
 	self.click_sounds = self.click_sounds or {}
 	local sound = self.click_sounds[key]
@@ -9278,6 +9281,7 @@ function Window:Tab(name, icon)
 			end
 		end)
 	end
+	self:lean_glow()
 	return tab
 end
 
@@ -9325,6 +9329,11 @@ function Window:TabDivider(opts)
 	return { Instance = holder, Line = line }
 end
 
+function Window:lean_glow()
+	const count, index = #self.Tabs, table.find(self.Tabs, self.ActiveTab)
+	self.atmosphere:lean_to(count > 1 and index and (index - 1) / (count - 1) - 0.5 or 0)
+end
+
 function Window:SetTab(tab)
 	if type(tab) == "string" then
 		for _, candidate in self.Tabs do
@@ -9356,6 +9365,8 @@ function Window:SetTab(tab)
 		previous.Page.Active = false
 		previous.Page.Interactable = false
 	end
+	self:lean_glow()
+	self.atmosphere:pulse(1.5)
 	tab:SetActive(true, true, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
 	tab.Page.Active = true
 	tab.Page.Interactable = true
@@ -10184,6 +10195,9 @@ function Window:SetVisible(state)
 				transition.Group:Destroy()
 			end
 			main.Interactable = state
+			if state then
+				self:lean_glow()
+			end
 			self.atmosphere:play(state)
 			on_complete()
 		end
@@ -10677,18 +10691,21 @@ const atmosphere_fields = {
 		NumberSequenceKeypoint.new(0.8, 0.68),
 		NumberSequenceKeypoint.new(1, 0.1),
 	}) },
-	{ hue = -0.022, sat = 0.5, offset = Vector2.new(0.3, 0.72), drift = Vector2.new(-0.09, 0), scale = 1.65, time = 21 },
-	{ hue = -0.06, sat = 0.45, offset = Vector2.new(-0.38, 0.66), drift = Vector2.new(0.03, -0.05), scale = 1.35, time = 17 },
-	{ hue = 0.06, sat = 0.3, offset = Vector2.new(0.55, 0.34), drift = Vector2.new(-0.04, 0.04), scale = 1.25, grow = 1.35, time = 24 },
-	{ color = Color3.fromRGB(224, 246, 180), offset = Vector2.new(-0.1, 0.68), drift = Vector2.new(0.14, -0.03), scale = 1.1, time = 14 },
+	{ hue = -0.022, sat = 0.5, offset = Vector2.new(0.1, 0.62), drift = Vector2.new(-0.09, 0), scale = 1.2, time = 21, sway = 1.1 },
+	{ hue = -0.06, sat = 0.45, offset = Vector2.new(-0.25, 0.66), drift = Vector2.new(0.03, -0.05), scale = 1.2, time = 17, sway = 0.8 },
+	{ hue = 0.06, sat = 0.3, offset = Vector2.new(0.55, 0.34), drift = Vector2.new(-0.04, 0.04), scale = 1.25, grow = 1.35, time = 24, sway = 0.3 },
+	{ color = Color3.fromRGB(224, 246, 180), offset = Vector2.new(-0.1, 0.68), drift = Vector2.new(0.14, -0.03), scale = 1.1, time = 14, sway = 0.6 },
 }
 const atmosphere_states = {
-	idle = { 0.95, 0.46, 0.26, 0.13, 0 },
-	focus = { 1, 0.54, 0.54, 0.18, 0 },
-	busy = { 1, 0.6, 0.6, 0.55, 0.34 },
-	launch = { 1, 0.7, 0.7, 0.7, 0.5 },
+	idle = { 0.6, 0.85, 0.4, 0.13, 0 },
+	focus = { 0.7, 0.95, 0.65, 0.18, 0 },
+	busy = { 0.8, 1, 0.75, 0.55, 0.34 },
+	launch = { 1, 1, 0.8, 0.7, 0.5 },
 	error = { 0.7, 0.24, 0.16, 0.2, 0.42 },
 }
+local function atmosphere_strength()
+	return Theme.Window.G > 0.5 and 0.62 or 0.36
+end
 Library.atmospheres = {}
 Library.atmosphere_work = 0
 
@@ -10715,7 +10732,7 @@ function Library:_atmosphere_color(field, state)
 end
 
 function Library:_atmosphere_edge()
-	const strength = Theme.Window.G > 0.5 and 1 or 0.62
+	const strength = atmosphere_strength()
 	local color = Theme.Window
 	for index, alpha in { 0.4, 0.22, 0.14, 0.04 } do
 		color = color:Lerp(self:_atmosphere_color(atmosphere_fields[index], "idle"), alpha * strength)
@@ -10740,8 +10757,21 @@ end
 -- Oversized elliptical gradients stand in for the shader. Each one fills the surface, so its corners stay clean.
 function Library:atmosphere(surface, radius)
 	const native = game:GetService("TweenService")
-	const frames, drifts = {}, {}
-	const atmosphere = { state = "idle", opacity = 1 }
+	const frames, glows = {}, {}
+	const atmosphere = { state = "idle", opacity = 1, active = false, lean = 0, pulses = 0 }
+	const function drift(glow)
+		const field, gradient = glow.field, glow.gradient
+		const offset = field.offset + Vector2.new(atmosphere.lean * field.sway, 0)
+		gradient.Offset = offset
+		gradient.Scale = field.scale
+		glow.motion = native:Create(gradient, TweenInfo.new(field.time, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+			Offset = offset + field.drift,
+			Scale = field.grow or field.scale,
+		})
+		if atmosphere.active then
+			glow.motion:Play()
+		end
+	end
 	for index, field in atmosphere_fields do
 		const frame = New("Frame", {
 			Name = "Atmosphere",
@@ -10766,20 +10796,18 @@ function Library:atmosphere(surface, radius)
 				gradient.Offset = field.offset
 			end)
 			if frame.Visible then
-				const goal = { Offset = field.offset + field.drift }
-				if field.grow then
-					goal.Scale = field.grow
-				end
-				table.insert(drifts, native:Create(gradient, TweenInfo.new(field.time, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), goal))
+				const glow = { field = field, gradient = gradient }
+				table.insert(glows, glow)
+				drift(glow)
 			end
 		end
 		frames[index] = frame
 	end
 
-	function atmosphere:set(state, time)
+	function atmosphere:set(state, time, boost)
 		self.state = state
 		const info = TweenInfo.new(Library.Animations.Enabled == false and 0 or time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		const strength = (Theme.Window.G > 0.5 and 1 or 0.62) * self.opacity
+		const strength = atmosphere_strength() * self.opacity * (boost or 1)
 		for index, frame in frames do
 			Tween(frame, {
 				BackgroundColor3 = Library:_atmosphere_color(atmosphere_fields[index], state),
@@ -10789,20 +10817,63 @@ function Library:atmosphere(surface, radius)
 	end
 
 	function atmosphere:play(active)
-		active = active and Library.Animations.Enabled ~= false and not GuiService.ReducedMotionEnabled
-		for _, drift in drifts do
-			if active then
-				drift:Play()
+		self.active = active and Library.Animations.Enabled ~= false and not GuiService.ReducedMotionEnabled
+		for _, glow in glows do
+			if glow.leaning then
+				glow.leaning = false
+				glow.motion:Cancel()
+				drift(glow)
+			elseif self.active then
+				glow.motion:Play()
 			else
-				drift:Pause()
+				glow.motion:Pause()
 			end
+		end
+	end
+
+	function atmosphere:pulse(boost)
+		if not self.active then
+			return
+		end
+		self.pulses += 1
+		const pulse = self.pulses
+		self:set(self.state, 0.2, boost)
+		task.delay(0.2, function()
+			if self.pulses == pulse and surface.Parent then
+				self:set(self.state, 0.9)
+			end
+		end)
+	end
+
+	-- The glow slides to the side of the window that needs attention, from -0.5 to 0.5.
+	function atmosphere:lean_to(lean)
+		self.lean = lean
+		for _, glow in glows do
+			glow.motion:Cancel()
+			if not self.active then
+				drift(glow)
+				continue
+			end
+			const field = glow.field
+			const motion = native:Create(glow.gradient, TweenInfo.new(0.5 + field.scale * 0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+				Offset = field.offset + Vector2.new(lean * field.sway, 0),
+				Scale = field.scale,
+			})
+			glow.motion, glow.leaning = motion, true
+			motion.Completed:Once(function(state)
+				if state == Enum.PlaybackState.Completed and glow.motion == motion then
+					glow.leaning = false
+					drift(glow)
+				end
+			end)
+			motion:Play()
 		end
 	end
 
 	table.insert(self.atmospheres, atmosphere)
 	surface.Destroying:Once(function()
-		for _, drift in drifts do
-			drift:Cancel()
+		for _, glow in glows do
+			glow.motion:Cancel()
 		end
 		const index = table.find(self.atmospheres, atmosphere)
 		if index then
