@@ -6405,6 +6405,54 @@ function Elements:Toggle(opts)
 	return api
 end
 
+-- Dropdowns and the player list share this field.
+local function SearchField(parent, placeholder, height, color_key)
+	const field = New("Frame", {
+		Size = UDim2.new(1, 0, 0, height),
+		BackgroundColor3 = Theme[color_key],
+		BorderSizePixel = 0,
+		Parent = parent,
+		ThemeTag = { BackgroundColor3 = color_key },
+	})
+	Corner(field, height / 2)
+	const stroke = Stroke(field, Theme.Accent, 1, 1)
+	Library:Tag(stroke, { Color = "Accent" })
+	const icon = AttachIcon(field, "magnifying-glass", Theme.TextDim, 16)
+	if icon then
+		icon.AnchorPoint = Vector2.new(0, 0.5)
+		icon.Position = UDim2.new(0, 10, 0.5, 0)
+	end
+	const inset = icon and 34 or 14
+	const box = New("TextBox", {
+		Size = UDim2.new(1, -inset - 10, 1, 0),
+		Position = UDim2.fromOffset(inset, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		PlaceholderText = placeholder,
+		PlaceholderColor3 = Theme.TextDim,
+		TextColor3 = Theme.TextBright,
+		TextSize = Theme.TextSize,
+		Font = Theme.Font,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+		Parent = field,
+		ThemeTag = { PlaceholderColor3 = "TextDim", TextColor3 = "TextBright" },
+	})
+	const function paint_focus(focused)
+		Tween(stroke, { Transparency = focused and 0.4 or 1 }, EASE_FAST)
+		if icon then
+			TweenTheme(icon, "ImageColor3", focused and "Accent" or "TextDim", EASE_FAST)
+		end
+	end
+	Track(box.Focused:Connect(function()
+		paint_focus(true)
+	end))
+	Track(box.FocusLost:Connect(function()
+		paint_focus(false)
+	end))
+	return field, box
+end
+
 function Elements:Dropdown(opts)
 	opts = opts or {}
 	local flag = FlagOf(opts, self)
@@ -6573,51 +6621,9 @@ function Elements:Dropdown(opts)
 		Parent = panel,
 	})
 
-	local searchField = New("Frame", {
-		Size = UDim2.new(1, 0, 0, searchHeight),
-		BackgroundColor3 = Theme.Section,
-		BorderSizePixel = 0,
-		LayoutOrder = 1,
-		Visible = false,
-		Parent = content,
-		ThemeTag = { BackgroundColor3 = "Section" },
-	})
-	Corner(searchField, searchHeight / 2)
-	local searchStroke = Stroke(searchField, Theme.Accent, 1, 1)
-	Library:Tag(searchStroke, { Color = "Accent" })
-	local searchIcon = AttachIcon(searchField, "magnifying-glass", Theme.TextDim, 16)
-	if searchIcon then
-		searchIcon.AnchorPoint = Vector2.new(0, 0.5)
-		searchIcon.Position = UDim2.new(0, 10, 0.5, 0)
-	end
-	local textInset = searchIcon and 34 or 14
-	local searchBox = New("TextBox", {
-		Size = UDim2.new(1, -textInset - 10, 1, 0),
-		Position = UDim2.fromOffset(textInset, 0),
-		BackgroundTransparency = 1,
-		Text = "",
-		PlaceholderText = "search",
-		PlaceholderColor3 = Theme.TextDim,
-		TextColor3 = Theme.TextBright,
-		TextSize = Theme.TextSize,
-		Font = Theme.Font,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ClearTextOnFocus = false,
-		Parent = searchField,
-		ThemeTag = { PlaceholderColor3 = "TextDim", TextColor3 = "TextBright" },
-	})
-	local function paintSearchFocus(focused)
-		Tween(searchStroke, { Transparency = focused and 0.4 or 1 }, EASE_FAST)
-		if searchIcon then
-			TweenTheme(searchIcon, "ImageColor3", focused and "Accent" or "TextDim", EASE_FAST)
-		end
-	end
-	Track(searchBox.Focused:Connect(function()
-		paintSearchFocus(true)
-	end))
-	Track(searchBox.FocusLost:Connect(function()
-		paintSearchFocus(false)
-	end))
+	local searchField, searchBox = SearchField(content, "search", searchHeight, "Section")
+	searchField.LayoutOrder = 1
+	searchField.Visible = false
 
 	local scroller = New("ScrollingFrame", {
 		ScrollHint = { InlineDropdown = true, PixelChevron = true },
@@ -19130,7 +19136,7 @@ function Library:PlayerMenu(opts)
 	ParentGui(gui)
 
 	local width = opts.Width or 384
-	local height = opts.Height or 440
+	local height = opts.Height or 500
 	local main = New("Frame", {
 		Visible = false,
 		Size = UDim2.fromOffset(width, height),
@@ -19260,30 +19266,55 @@ function Library:PlayerMenu(opts)
 	})
 
 	local playerTextSize = Theme.TextSize
-	local playerRowLineHeight = math.max(22, playerTextSize + 4)
-	local playerRowHeight = playerRowLineHeight * 2 + 11
-	local heading = Label(topBar, opts.Title or "players", Theme.Accent, playerTextSize, Theme.FontMedium)
-	Library:Tag(heading, { TextColor3 = "Accent" })
-	heading.Position = UDim2.fromOffset(16, 0)
-	heading.Size = UDim2.new(1, -158, 1, 0)
+	local playerRowHeight = 52
+	local avatarSize = 36
+	local titleRow = New("Frame", {
+		Size = UDim2.new(1, -64, 1, 0),
+		Position = UDim2.fromOffset(20, 0),
+		BackgroundTransparency = 1,
+		Parent = topBar,
+	})
+	List(titleRow, 8, Enum.FillDirection.Horizontal).VerticalAlignment = Enum.VerticalAlignment.Center
+	local function titleLabel(text, key, order)
+		local label = Label(titleRow, text, Theme[key], playerTextSize + 2, Theme.Font)
+		Library:Tag(label, { TextColor3 = key })
+		label.Size = UDim2.new(0, 0, 1, 0)
+		label.AutomaticSize = Enum.AutomaticSize.X
+		label.LayoutOrder = order
+		return label
+	end
+	titleLabel(opts.Title or "players", "TextBright", 1)
+	local countLabel = titleLabel("0", "TextDim", 2)
 
-	local countLabel = Label(topBar, "0 players", Theme.Highlight, math.max(Theme.TextSize - 3, 12) + 1)
-	Library:Tag(countLabel, { TextColor3 = "Highlight" })
-	countLabel.AnchorPoint = Vector2.new(1, 0.5)
-	countLabel.Position = UDim2.new(1, -47, 0.5, 0)
-	countLabel.Size = UDim2.fromOffset(0, 16)
-	countLabel.AutomaticSize = Enum.AutomaticSize.X
-	countLabel.TextXAlignment = Enum.TextXAlignment.Right
+	local function avatarImage(player)
+		return "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150"
+	end
+	local function makeAvatar(parent, size, position, key)
+		local avatar = New("ImageLabel", {
+			Size = UDim2.fromOffset(size, size),
+			Position = position,
+			BackgroundColor3 = Theme[key],
+			BorderSizePixel = 0,
+			Image = "",
+			Parent = parent,
+			ThemeTag = { BackgroundColor3 = key },
+		})
+		Corner(avatar, size / 2)
+		return avatar
+	end
 
 	local closeBtn = New("TextButton", {
-		Size = UDim2.fromOffset(20, 20),
+		Size = UDim2.fromOffset(28, 28),
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
+		BackgroundColor3 = Theme.FieldHover,
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Text = "",
 		Parent = topBar,
+		ThemeTag = { BackgroundColor3 = "FieldHover" },
 	})
+	Corner(closeBtn, 14)
 	local closeBars = {}
 	for i = 1, 2 do
 		local bar = New("Frame", {
@@ -19300,39 +19331,9 @@ function Library:PlayerMenu(opts)
 		closeBars[i] = bar
 	end
 
-	local searchFrame = New("Frame", {
-		Size = UDim2.new(1, -24, 0, 28),
-		Position = UDim2.fromOffset(12, 56),
-		BackgroundColor3 = Theme.Field,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		Parent = main,
-		ThemeTag = { BackgroundColor3 = "Field" },
-	})
-	Corner(searchFrame, 14)
-	local searchStroke = Stroke(searchFrame, Theme.Border, 1, 0.45)
-	local searchIcon = AttachIcon(searchFrame, "magnifying-glass", Theme.TextDim, 16)
-	if searchIcon then
-		searchIcon.Size = UDim2.fromOffset(18, 18)
-		searchIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-		searchIcon.Position = UDim2.new(0, 17, 0.5, 0)
-	end
-	local searchInset = searchIcon and 30 or 10
-	local searchBox = New("TextBox", {
-		Size = UDim2.new(1, -(searchInset + 9), 1, 0),
-		Position = UDim2.fromOffset(searchInset, 0),
-		BackgroundTransparency = 1,
-		Text = "",
-		PlaceholderText = opts.SearchPlaceholder or "search players",
-		PlaceholderColor3 = Theme.TextDim,
-		TextColor3 = Theme.TextBright,
-		TextSize = playerTextSize,
-		Font = Theme.Font,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ClearTextOnFocus = false,
-		Parent = searchFrame,
-		ThemeTag = { PlaceholderColor3 = "TextDim", TextColor3 = "TextBright" },
-	})
+	local searchFrame, searchBox = SearchField(main, opts.SearchPlaceholder or "search players", 36, "Field")
+	searchFrame.Size = UDim2.new(1, -20, 0, 36)
+	searchFrame.Position = UDim2.fromOffset(10, 48)
 
 	local list = New("ScrollingFrame", {
 		Size = UDim2.new(1, -20, 1, -100),
@@ -19348,15 +19349,21 @@ function Library:PlayerMenu(opts)
 		Parent = main,
 	})
 	List(list, 0)
-	Pad(list, 2, 2, 2, 2)
+	local emptyLabel = Label(main, "", Theme.TextDim, playerTextSize)
+	emptyLabel.Position = UDim2.fromOffset(10, 112)
+	emptyLabel.Size = UDim2.new(1, -20, 0, 24)
+	emptyLabel.TextXAlignment = Enum.TextXAlignment.Center
+	emptyLabel.Visible = false
 
-	local detailToggleY, detailToggleGap = 80, 6
-	local detailToggleHeight = toggle_row_height * 2 + detailToggleGap
-	local detailActionY = detailToggleY + detailToggleHeight + 8
-	local detailHeight = detailActionY + 44
+	local detailAvatarSize = 48
+	local relationHeight = 36
+	local detailRelationY = 14 + detailAvatarSize + 12
+	local detailToggleY, detailToggleGap = detailRelationY + relationHeight + 8, 6
+	local detailActionY = detailToggleY + toggle_row_height + 8
+	local detailHeight = detailActionY + button_slot_height + 12
 	local detailPanel = New("Frame", {
-		Size = UDim2.new(1, -24, 0, 0),
-		Position = UDim2.new(0, 12, 1, -2),
+		Size = UDim2.new(1, -20, 0, 0),
+		Position = UDim2.new(0, 10, 1, 0),
 		AnchorPoint = Vector2.new(0, 1),
 		BackgroundColor3 = Theme.Section,
 		BackgroundTransparency = 1,
@@ -19366,10 +19373,8 @@ function Library:PlayerMenu(opts)
 		Parent = main,
 		ThemeTag = { BackgroundColor3 = "Section" },
 	})
-	Corner(detailPanel, 16)
+	Corner(detailPanel, 20)
 	SetGroupTransparency(detailPanel, 0)
-	local detailStroke = Stroke(detailPanel, Theme.SectionBorder)
-	detailStroke.Transparency = 1
 
 	local detailIdentity = New("Frame", {
 		Size = UDim2.fromScale(1, 1),
@@ -19645,17 +19650,6 @@ function Library:PlayerMenu(opts)
 		enemy = "Danger",
 	}
 
-	local function applyInspectorNativeFont(textObject)
-		pcall(function()
-			textObject.Font = Theme.Font
-		end)
-		if Library.FontFace then
-			pcall(function()
-				textObject.FontFace = Library.FontFace
-			end)
-		end
-	end
-
 	local refreshViewingIndicator = function() end
 
 	local function destroyLocalViewMarker(self)
@@ -19765,87 +19759,106 @@ function Library:PlayerMenu(opts)
 	end
 
 	local detailContentX = 14
-	local detailAvatar = New("ImageLabel", {
-		Size = UDim2.fromOffset(58, 58),
-		Position = UDim2.fromOffset(detailContentX, 12),
-		BackgroundColor3 = Theme.Field,
-		BorderSizePixel = 0,
-		Image = "",
-		Parent = detailIdentity,
-		ThemeTag = { BackgroundColor3 = "Field" },
-	})
-	Corner(detailAvatar, 11)
-	Stroke(detailAvatar, Theme.BorderSoft)
+	local detailAvatar = makeAvatar(detailIdentity, detailAvatarSize, UDim2.fromOffset(detailContentX, 14), "Field")
+	local detailTextX = detailContentX + detailAvatarSize + 12
 
-	local detailNameRow = New("Frame", {
-		Size = UDim2.new(1, -220, 0, 20),
-		Position = UDim2.fromOffset(detailContentX + 70, 10),
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		Parent = detailIdentity,
-	})
-
-	local detailName = Label(detailNameRow, "", Theme.TextBright, playerTextSize, Theme.FontMedium)
-	detailName.Position = UDim2.fromOffset(0, 1)
-	detailName.Size = UDim2.new(1, 0, 1, 0)
+	local detailName = Label(detailIdentity, "", Theme.TextBright, playerTextSize + 2)
+	detailName.Position = UDim2.fromOffset(detailTextX, 15)
+	detailName.Size = UDim2.new(1, -detailTextX - detailContentX, 0, 24)
 	detailName.TextTruncate = Enum.TextTruncate.AtEnd
 
-	local detailUsername = Label(detailIdentity, "", Theme.TextDim, playerTextSize - 1)
-	detailUsername.Position = UDim2.fromOffset(detailContentX + 70, 30)
-	detailUsername.Size = UDim2.new(1, -176, 0, 16)
-	detailUsername.TextTruncate = Enum.TextTruncate.AtEnd
-
-	local detailMeta = Label(detailIdentity, "", Theme.TextDim, math.max(playerTextSize - 2, 12))
-	detailMeta.Position = UDim2.fromOffset(detailContentX + 70, 49)
-	detailMeta.Size = UDim2.new(1, -176, 0, 15)
+	local detailMeta = Label(detailIdentity, "", Theme.TextDim, playerTextSize - 2)
+	detailMeta.Position = UDim2.fromOffset(detailTextX, 40)
+	detailMeta.Size = UDim2.new(1, -detailTextX - detailContentX, 0, 18)
 	detailMeta.TextTruncate = Enum.TextTruncate.AtEnd
 
-	local detailRelationReveal = New("Frame", {
-		Size = UDim2.fromOffset(118, 126),
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -10, 0, 12),
-		BackgroundTransparency = 1,
-		ZIndex = 20,
+	local relationNames = { "neutral", "friendly", "enemy" }
+	local relationReveal = New("Frame", {
+		Size = UDim2.new(1, -2 * detailContentX, 0, relationHeight),
+		Position = UDim2.fromOffset(detailContentX, detailRelationY),
+		BackgroundColor3 = Theme.Field,
+		BorderSizePixel = 0,
 		Parent = detailPanel,
+		ThemeTag = { BackgroundColor3 = "Field" },
 	})
+	Corner(relationReveal, relationHeight / 2)
+	SetGroupTransparency(relationReveal, 1)
+	local relationInset = 4
+	local relationTrack = New("Frame", {
+		Size = UDim2.new(1, -2 * relationInset, 1, -2 * relationInset),
+		Position = UDim2.fromOffset(relationInset, relationInset),
+		BackgroundTransparency = 1,
+		Parent = relationReveal,
+	})
+	local relationThumb = New("Frame", {
+		Size = UDim2.fromScale(1 / #relationNames, 1),
+		BackgroundColor3 = Theme.TextDim,
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Parent = relationTrack,
+	})
+	Corner(relationThumb, relationHeight / 2 - relationInset)
+	local relationLabels = {}
+	local pickedRelation
 
-	SetGroupTransparency(detailRelationReveal, 1)
-
-	local relationDropdownHost = {
-		Container = detailRelationReveal,
-		Window = api.AnchorWindow or Library.Windows[1],
-	}
-
-	local detailRelationDropdown = Elements.Dropdown(relationDropdownHost, {
-		ValueColorTags = relationTheme,
-		Options = { "neutral", "friendly", "enemy" },
-		Default = "neutral",
-		Search = false,
-		Callback = function(relation)
-			local player = api.Selected
-			if player then
-				api:SetRelation(player, relation)
+	local function pickRelation(relation)
+		if pickedRelation == relation then
+			return
+		end
+		local key = relationTheme[relation]
+		TweenTheme(relationThumb, "BackgroundColor3", key, EASE)
+		SpringTween(
+			relationThumb,
+			{ Position = UDim2.fromScale((table.find(relationNames, relation) - 1) / #relationNames, 0) },
+			pickedRelation and Library.Animations.Enabled ~= false and 0.45 or 0,
+			0.78,
+			380
+		)
+		pickedRelation = relation
+		for name, label in relationLabels do
+			local labelKey = "TextDim"
+			if name == relation then
+				labelKey = name == "neutral" and "TextBright" or key
 			end
-		end,
-	})
-
-	-- The open list covers the toggles, so an outline in the panel color keeps them apart.
-	const relationStroke = detailRelationDropdown.Instance:FindFirstChildOfClass("Frame"):FindFirstChildOfClass("UIStroke")
-	relationStroke.Color = Theme.Section
-	relationStroke.Thickness = 5
-	relationStroke.Transparency = 0
-	Library:Tag(relationStroke, { Color = "Section" })
-	detailRelationDropdown.Instance.Size = UDim2.new(1, -4, 0, toggle_row_height)
-	detailRelationDropdown.Instance.Position = UDim2.fromOffset(2, 2)
-
-	for _, descendant in detailRelationDropdown.Instance:GetDescendants() do
-		if descendant:IsA("GuiObject") then
-			descendant.ZIndex = 21
+			TweenTheme(label, "TextColor3", labelKey, EASE_FAST)
 		end
 	end
 
+	for index, relation in relationNames do
+		local button = New("TextButton", {
+			Size = UDim2.fromScale(1 / #relationNames, 1),
+			Position = UDim2.fromScale((index - 1) / #relationNames, 0),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Text = "",
+			ZIndex = 2,
+			Parent = relationTrack,
+		})
+		local label = Label(button, relation, Theme.TextDim, playerTextSize - 1)
+		label.Size = UDim2.fromScale(1, 1)
+		label.TextXAlignment = Enum.TextXAlignment.Center
+		relationLabels[relation] = label
+		connect(button.MouseEnter, function()
+			if pickedRelation ~= relation then
+				TweenTheme(label, "TextColor3", "TextBright", EASE_FAST)
+			end
+		end)
+		connect(button.MouseLeave, function()
+			if pickedRelation ~= relation then
+				TweenTheme(label, "TextColor3", "TextDim", EASE_FAST)
+			end
+		end)
+		connect(button.Activated, function()
+			if api.Selected and pickedRelation ~= relation then
+				Library:_play_click()
+				api:SetRelation(api.Selected, relation)
+			end
+		end)
+	end
+	pickRelation("neutral")
+
 	local detailTogglesReveal = New("Frame", {
-		Size = UDim2.new(1, -2 * detailContentX, 0, detailToggleHeight),
+		Size = UDim2.new(1, -2 * detailContentX, 0, toggle_row_height),
 		Position = UDim2.fromOffset(detailContentX, detailToggleY),
 		BackgroundTransparency = 1,
 		ZIndex = 2,
@@ -19860,8 +19873,7 @@ function Library:PlayerMenu(opts)
 		Parent = detailTogglesReveal,
 	})
 
-	local detailToggleList = List(detailTogglesContent, detailToggleGap, Enum.FillDirection.Vertical)
-	detailToggleList.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	List(detailTogglesContent, detailToggleGap, Enum.FillDirection.Horizontal)
 
 	local detailToggleHost = NewContainer(api.AnchorWindow or Library.Windows[1], detailTogglesContent)
 
@@ -19907,10 +19919,9 @@ function Library:PlayerMenu(opts)
 		end,
 	})
 
-	detailRelationDropdown.OnOpenChanged = function(open)
-		local available = api.Selected ~= nil and api.SelectedLeft ~= true and api.Selected.Parent == Players
-		loopGotoToggle:SetInputEnabled(not open and available, not available)
-		viewToggle:SetInputEnabled(not open and available, not available)
+	for order, toggle in { loopGotoToggle, viewToggle } do
+		toggle.Instance.Size = UDim2.new(0.5, -detailToggleGap / 2, 0, toggle_row_height)
+		toggle.Instance.LayoutOrder = order
 	end
 
 	local detailActions = New("Frame", {
@@ -20006,9 +20017,8 @@ function Library:PlayerMenu(opts)
 			end
 		end
 
-		local inputEnabled = available and not detailRelationDropdown.Open
-		loopGotoToggle:SetInputEnabled(inputEnabled, not available)
-		viewToggle:SetInputEnabled(inputEnabled, not available)
+		loopGotoToggle:SetInputEnabled(available, true)
+		viewToggle:SetInputEnabled(available, true)
 		gotoButton:SetEnabled(available)
 		bringButton:SetEnabled(available)
 	end
@@ -20484,19 +20494,22 @@ function Library:PlayerMenu(opts)
 		return result
 	end
 
-	paintRelation = function(player, object)
-		if not object or not object.Parent then
-			return
-		end
+	paintRelation = function(player, row)
 		local relation = Library:GetPlayerRelation(player)
-		local key = relationTheme[relation] or "TextDim"
-		const tags = Painted[object]
-		if object.Text == relation and tags and tags.TextColor3 == key and object.TextColor3 == Theme[key] then
+		if row.relation == relation then
 			return
 		end
-		object.Text = relation
-		Library:Tag(object, { TextColor3 = key })
-		Tween(object, { TextColor3 = Theme[key] }, EASE_FAST)
+		row.relation = relation
+		-- Neutral is the default, so only the others get a tag.
+		local tagged = relation ~= "neutral"
+		row.Pill.Visible = tagged
+		row.Text.Size = UDim2.new(1, tagged and -154 or -70, 1, 0)
+		if tagged then
+			local key = relationTheme[relation]
+			row.Relation.Text = relation
+			TweenTheme(row.Relation, "TextColor3", key, EASE_FAST)
+			TweenTheme(row.Pill, "BackgroundColor3", key, EASE_FAST)
+		end
 	end
 
 	local detailRevealTicket = 0
@@ -20513,8 +20526,6 @@ function Library:PlayerMenu(opts)
 		return detailRevealTicket
 	end
 
-	local detailAvatarTicket = 0
-	local detailAvatarPlayer = nil
 	local detailLeftState = false
 	local detailLeftNameMotion
 
@@ -20581,12 +20592,12 @@ function Library:PlayerMenu(opts)
 	end)
 
 	local function refresh_view_detail(player)
-		local meta = "user id: " .. tostring(player.UserId)
+		local meta = "@" .. player.Name
 		if player.Team then
-			meta = meta .. "  ·  " .. player.Team.Name
+			meta ..= " · " .. player.Team.Name
 		end
 		if api.QueuedView == player then
-			meta ..= "    spectate queued"
+			meta ..= " · spectate queued"
 		end
 		detailMeta.Text = meta
 		local viewing = api.Viewing == player and not api.ViewReturning
@@ -20596,7 +20607,6 @@ function Library:PlayerMenu(opts)
 	updateSelectedDetail = function()
 		local player = api.Selected
 		if not player then
-			detailAvatarPlayer = nil
 			detailAvatar.Image = ""
 			setDetailLeftPill(false, false)
 			setViewToggleVisual(false)
@@ -20612,31 +20622,9 @@ function Library:PlayerMenu(opts)
 		local available = api.SelectedLeft ~= true and player.Parent == Players
 		setDetailLeftPill(not available, false)
 		setSelectedPlayerAvailable(available)
-		detailUsername.Text = "@" .. player.Name
-		const relation = Library:GetPlayerRelation(player)
-		if detailRelationDropdown:Get() ~= relation then
-			detailRelationDropdown:Set(relation, true)
-		end
+		detailAvatar.Image = avatarImage(player)
+		pickRelation(Library:GetPlayerRelation(player))
 		refresh_view_detail(player)
-
-		if detailAvatarPlayer ~= player then
-			detailAvatarPlayer = player
-			detailAvatarTicket = detailAvatarTicket + 1
-			local ticket = detailAvatarTicket
-			detailAvatar.Image = ""
-			task.spawn(function()
-				local ok, image = pcall(function()
-					return Players:GetUserThumbnailAsync(
-						player.UserId,
-						Enum.ThumbnailType.HeadShot,
-						Enum.ThumbnailSize.Size150x150
-					)
-				end)
-				if ok and image and ticket == detailAvatarTicket and api.Selected == player and detailAvatar.Parent then
-					detailAvatar.Image = image
-				end
-			end)
-		end
 	end
 
 	local detailSwitchTicket = 0
@@ -20857,9 +20845,9 @@ function Library:PlayerMenu(opts)
 
 	local listSizeTween, listTargetSize
 	local detailTargetVisible = false
-	local detailRest = UDim2.new(0, 12, 1, -12)
+	local detailRest = UDim2.new(0, 10, 1, -10)
 	local detailGroups = {
-		detailIdentity, detailRelationReveal, detailTogglesReveal,
+		detailIdentity, relationReveal, detailTogglesReveal,
 		gotoReveal, bringReveal, copyReveal, copyIdReveal,
 	}
 
@@ -20895,26 +20883,21 @@ function Library:PlayerMenu(opts)
 			if hasSelection and not detailPanel.Visible then
 				detailPanel.Position = detailLowered
 				detailPanel.BackgroundTransparency = 1
-				detailStroke.Transparency = 1
 				for _, group in detailGroups do
 					SetGroupTransparency(group, 1)
 				end
 				detailPanel.Visible = true
 			end
 
-			detailPanel.Size = UDim2.new(1, -24, 0, detailHeight)
+			detailPanel.Size = UDim2.new(1, -20, 0, detailHeight)
 			detailPanel.Interactable = hasSelection
-			detailRelationReveal.Position = UDim2.new(1, -10, 0, 12)
-			detailTogglesReveal.Position = UDim2.fromOffset(detailContentX, detailToggleY)
 
 			if animate and detailPanel.Visible then
 				local shell = TweenService:Create(detailPanel, shellInfo, {
 					Position = targetPosition,
 					BackgroundTransparency = targetAlpha,
 				})
-				local stroke = TweenService:Create(detailStroke, shellInfo, { Transparency = targetAlpha })
 				table.insert(detailRevealControllers, shell)
-				table.insert(detailRevealControllers, stroke)
 				shell.Completed:Once(function(playbackState)
 					if playbackState == Enum.PlaybackState.Completed and ticket == detailRevealTicket and detailPanel.Parent then
 						detailPanel.Visible = hasSelection
@@ -20926,12 +20909,10 @@ function Library:PlayerMenu(opts)
 					table.insert(detailRevealControllers, TweenGroupTransparency(group, targetAlpha, fadeInfo))
 				end
 				shell:Play()
-				stroke:Play()
 			else
 				detailPanel.Visible = hasSelection
 				detailPanel.Position = targetPosition
 				detailPanel.BackgroundTransparency = targetAlpha
-				detailStroke.Transparency = targetAlpha
 				for _, group in detailGroups do
 					SetGroupTransparency(group, targetAlpha)
 				end
@@ -20986,29 +20967,41 @@ function Library:PlayerMenu(opts)
 			return self
 		end
 		local row = self.Rows[player]
-		if row and row.Relation then
-			paintRelation(player, row.Relation)
+		if row then
+			paintRelation(player, row)
 		end
 		if self.Selected == player then
-			detailRelationDropdown:Set(Library:GetPlayerRelation(player), true)
+			pickRelation(Library:GetPlayerRelation(player))
 		end
 		return self
 	end
 
+	local function paint_row(row, info)
+		local transparency = row.Hovered and 0 or 1
+		if row.Selected then
+			transparency = row.Hovered and 0.74 or 0.8
+		end
+		if row.Selected or row.Hovered then
+			TweenTheme(row.Card, "BackgroundColor3", row.Selected and "Accent" or "FieldHover", info)
+		end
+		Tween(row.Card, { BackgroundTransparency = transparency }, info)
+	end
+
 	refreshViewingIndicator = function(skipDetail, view_only)
 		for player, row in api.Rows do
-			local viewing = api.Viewing == player and not api.ViewReturning
-			local selected = api.Selected == player
-			local strokeKey = api.QueuedView == player and "Highlight"
-				or (viewing and "AccentDim" or (selected and "Border" or "SectionBorder"))
-			local backgroundKey = selected and "FieldHover" or "Section"
-			if row.RowStroke and row.stroke_key ~= strokeKey then
-				row.stroke_key = strokeKey
-				TweenTheme(row.RowStroke, "Color", strokeKey, EASE_FAST)
+			local queued = api.QueuedView == player
+			local ring = queued and "Highlight" or (api.Viewing == player and not api.ViewReturning and "Accent" or nil)
+			if row.ring ~= ring then
+				row.ring = ring
+				if ring then
+					TweenTheme(row.Ring, "Color", ring, EASE_FAST)
+				end
+				Tween(row.Ring, { Transparency = ring and 0 or 1 }, EASE_FAST)
 			end
-			if row.background_key ~= backgroundKey then
-				row.background_key = backgroundKey
-				TweenTheme(row.Card, "BackgroundColor3", backgroundKey, EASE_FAST)
+			local selected = api.Selected == player
+			if row.Selected ~= selected then
+				row.Selected = selected
+				paint_row(row, EASE_FAST)
 			end
 		end
 		if view_only then
@@ -21021,7 +21014,7 @@ function Library:PlayerMenu(opts)
 	end
 
 	local search_row_duration = 0.24
-	local player_row_gap = 6
+	local player_row_gap = 2
 	const full_size = UDim2.new(1, 0, 0, playerRowHeight + player_row_gap)
 	const empty_size = UDim2.new(1, 0, 0, 0)
 	local row_enter_fade = TweenInfo.new(search_row_duration, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
@@ -21086,37 +21079,21 @@ function Library:PlayerMenu(opts)
 	end
 
 	const ordered_rows = {}
-	local first_row, last_row
 	local function applyFilter(animate, query)
 		animate = animate == true and api.Open and api.HostVisible and gui.Enabled and Library.Animations.Enabled ~= false
 		query = query or string.lower(searchBox.Text)
-		local first, last
+		local shown = 0
 		for _, row in ordered_rows do
 			const visible = query == "" or string.find(row.SearchText, query, 1, true) ~= nil
 			if row.MatchesSearch ~= visible then
 				set_search_match(row, visible, animate)
 			end
 			if visible then
-				first = first or row
-				last = row
+				shown += 1
 			end
 		end
-		if first == first_row and last == last_row then
-			return
-		end
-		if first_row and first_row ~= first and first_row ~= last and api.Rows[first_row.Player] == first_row then
-			first_row.Round(false, false)
-		end
-		if last_row and last_row ~= first_row and last_row ~= first and last_row ~= last and api.Rows[last_row.Player] == last_row then
-			last_row.Round(false, false)
-		end
-		if first then
-			first.Round(true, first == last)
-			if last ~= first then
-				last.Round(false, true)
-			end
-		end
-		first_row, last_row = first, last
+		emptyLabel.Text = #ordered_rows == 0 and "no other players here" or "no players found"
+		emptyLabel.Visible = shown == 0
 	end
 
 	local function addPlayerRow(player, order, animate)
@@ -21130,73 +21107,72 @@ function Library:PlayerMenu(opts)
 		})
 		local row = New("Frame", {
 			Size = UDim2.new(1, 0, 0, playerRowHeight),
-			BackgroundColor3 = Theme.Section,
+			BackgroundColor3 = Theme.FieldHover,
+			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			Interactable = not animate,
 			Parent = slot,
-			ThemeTag = { BackgroundColor3 = "Section" },
+			ThemeTag = { BackgroundColor3 = "FieldHover" },
 		})
 		local rowConnections = {}
 		row.Destroying:Once(function()
 			disconnectBucket(rowConnections)
 		end)
-		local rowCorner = Corner(row, 8)
-		local currentTop, currentBottom = 8, 8
-		local function roundRow(first, last)
-			local top = first and 16 or 8
-			local bottom = last and 16 or 8
-			if top == currentTop and bottom == currentBottom then
-				return
-			end
-			currentTop, currentBottom = top, bottom
-			local t, b = UDim.new(0, top), UDim.new(0, bottom)
-			local goal = { TopLeftRadius = t, TopRightRadius = t, BottomLeftRadius = b, BottomRightRadius = b }
-			if Library.Animations.Enabled == false then
-				for property, radius in goal do
-					rowCorner[property] = radius
-				end
-			else
-				Tween(rowCorner, goal, EASE_FAST)
-			end
-		end
-		local rowStroke = Stroke(row, Theme.SectionBorder, 1, 0.35)
-		Library:Tag(rowStroke, { Color = "SectionBorder" })
+		Corner(row, playerRowHeight / 2)
 
-		local nameRow = New("Frame", {
-			Size = UDim2.new(1, -112, 0, playerRowLineHeight),
-			Position = UDim2.fromOffset(12, 5),
+		local avatarInset = (playerRowHeight - avatarSize) / 2
+		local avatar = makeAvatar(row, avatarSize, UDim2.fromOffset(avatarInset, avatarInset), "Field")
+		avatar.Image = avatarImage(player)
+		local ring = Stroke(avatar, Theme.Accent, 2, 1)
+
+		local textArea = New("Frame", {
+			Position = UDim2.fromOffset(avatarInset + avatarSize + 12, 0),
+			Size = UDim2.new(1, -70, 1, 0),
 			BackgroundTransparency = 1,
-			ClipsDescendants = true,
 			Parent = row,
 		})
-
-		local displayName = Label(nameRow, player.DisplayName, Theme.TextBright, playerTextSize, Theme.FontMedium)
-		displayName.Position = UDim2.fromOffset(0, 0)
-		displayName.Size = UDim2.fromScale(1, 1)
+		local displayName = Label(textArea, player.DisplayName, Theme.TextBright, playerTextSize)
+		displayName.Position = UDim2.fromOffset(0, 7)
+		displayName.Size = UDim2.new(1, 0, 0, 20)
 		displayName.TextTruncate = Enum.TextTruncate.AtEnd
 
-		local username = Label(row, "@" .. player.Name, Theme.TextDim, math.max(playerTextSize - 1, 12))
-		username.Position = UDim2.fromOffset(12, 6 + playerRowLineHeight)
-		username.Size = UDim2.new(1, -112, 0, playerRowLineHeight)
+		local username = Label(textArea, "@" .. player.Name, Theme.TextDim, playerTextSize - 2)
+		username.Position = UDim2.fromOffset(0, 27)
+		username.Size = UDim2.new(1, 0, 0, 18)
 		username.TextTruncate = Enum.TextTruncate.AtEnd
 
 		local relationPill = New("Frame", {
-			Size = UDim2.fromOffset(78, 22),
+			Size = UDim2.fromOffset(76, 26),
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -12, 0.5, 0),
-			BackgroundColor3 = Theme.Field,
+			Position = UDim2.new(1, -14, 0.5, 0),
+			BackgroundColor3 = Theme.TextDim,
+			BackgroundTransparency = 0.84,
 			BorderSizePixel = 0,
+			Visible = false,
 			Parent = row,
-			ThemeTag = { BackgroundColor3 = "Field" },
 		})
-		Corner(relationPill, 11)
-		Stroke(relationPill, Theme.BorderSoft, 1, 0.25)
-		local relation =
-			Label(relationPill, "neutral", Theme.TextDim, math.max(playerTextSize - 1, 12), Theme.FontMedium)
+		Corner(relationPill, 13)
+		local relation = Label(relationPill, "", Theme.TextDim, playerTextSize - 2)
 		relation.Size = UDim2.fromScale(1, 1)
 		relation.TextXAlignment = Enum.TextXAlignment.Center
-		applyInspectorNativeFont(relation)
-		paintRelation(player, relation)
+
+		local record = {
+			Player = player,
+			SearchText = string.lower(player.Name .. " " .. player.DisplayName),
+			relation = "neutral",
+			Hovered = false,
+			Selected = false,
+			Frame = slot,
+			Card = row,
+			MatchesSearch = not animate,
+			Pill = relationPill,
+			Relation = relation,
+			Text = textArea,
+			Ring = ring,
+			DisplayName = displayName,
+			Username = username,
+		}
+		paintRelation(player, record)
 
 		local hit = New("TextButton", {
 			Size = UDim2.fromScale(1, 1),
@@ -21206,37 +21182,24 @@ function Library:PlayerMenu(opts)
 			ZIndex = 5,
 			Parent = row,
 		})
-		connect(hit.MouseButton1Down, function()
-			Tween(
-				row,
-				{ BackgroundColor3 = Theme.FieldHover },
-				TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			)
-		end, rowConnections)
-		local function reset_row()
-			const record = api.Rows[player]
-			if record then
-				Tween(row, { BackgroundColor3 = api.Selected == player and Theme.FieldHover or Theme.Section }, EASE_FAST)
-			end
-		end
-		connect(hit.MouseButton1Up, reset_row, rowConnections)
+		connect(hit.InputBegan, Ripple(row), rowConnections)
 		connect(hit.MouseEnter, function()
-			if api.Selected ~= player then
-				Tween(row, { BackgroundColor3 = Theme.FieldHover }, EASE_FAST)
-			end
+			record.Hovered = true
+			paint_row(record, EASE_FAST)
 		end, rowConnections)
-		connect(hit.MouseLeave, reset_row, rowConnections)
+		connect(hit.MouseLeave, function()
+			record.Hovered = false
+			paint_row(record, EASE_FAST)
+		end, rowConnections)
 		connect(hit.Activated, function()
-			local record = api.Rows[player]
-			if not record or not record.MatchesSearch then
+			if api.Rows[player] ~= record or not record.MatchesSearch then
 				return
 			end
 			api:SelectPlayer(player)
 		end, rowConnections)
 		connect(hit.MouseButton2Click, function()
-			local record = api.Rows[player]
 			if
-				not record
+				api.Rows[player] ~= record
 				or not record.MatchesSearch
 				or not IsInteractive(hit)
 				or player.Parent ~= Players
@@ -21253,20 +21216,7 @@ function Library:PlayerMenu(opts)
 			EnsureSoftGroup(row)
 		end
 		slot.Parent = list
-		api.Rows[player] = {
-			Player = player,
-			SearchText = string.lower(player.Name .. " " .. player.DisplayName),
-			stroke_key = "SectionBorder",
-			background_key = "Section",
-			Frame = slot,
-			Card = row,
-			MatchesSearch = not animate,
-			Relation = relation,
-			RowStroke = rowStroke,
-			Round = roundRow,
-			DisplayName = displayName,
-			Username = username,
-		}
+		api.Rows[player] = record
 	end
 
 	function api:Refresh(animate)
@@ -21365,13 +21315,13 @@ function Library:PlayerMenu(opts)
 					rowData.Username.Text = username
 					rowData.SearchText = string.lower(player.Name .. " " .. player.DisplayName)
 				end
-				paintRelation(player, rowData.Relation)
+				paintRelation(player, rowData)
 			end
 			table.insert(ordered_rows, rowData)
 		end
 
 		self.PlayerCount = #players
-		countLabel.Text = string.format("%d player%s", #players, #players == 1 and "" or "s")
+		countLabel.Text = tostring(#players)
 		applyFilter(animate)
 		refreshViewingIndicator()
 		refreshPlayerMenuLayout(self.Open and self.HostVisible)
@@ -21599,7 +21549,6 @@ function Library:PlayerMenu(opts)
 		disconnectBucket(self.RowConnections)
 		disconnectBucket(self.Connections)
 		table.clear(ordered_rows)
-		first_row, last_row = nil, nil
 		if gui.Parent then
 			gui:Destroy()
 		end
@@ -21609,12 +21558,6 @@ function Library:PlayerMenu(opts)
 		Library:RefreshCursor()
 	end
 
-	connect(searchBox.Focused, function()
-		Tween(searchStroke, { Color = Theme.Accent }, EASE_FAST)
-	end)
-	connect(searchBox.FocusLost, function()
-		Tween(searchStroke, { Color = Theme.Border }, EASE_FAST)
-	end)
 	local last_query = string.lower(searchBox.Text)
 	connect(searchBox:GetPropertyChangedSignal("Text"), function()
 		const query = string.lower(searchBox.Text)
@@ -21640,13 +21583,15 @@ function Library:PlayerMenu(opts)
 		api:SetVisible(false)
 	end)
 	connect(closeBtn.MouseEnter, function()
+		Tween(closeBtn, { BackgroundTransparency = 0 }, EASE_FAST)
 		for _, bar in closeBars do
-			Tween(bar, { BackgroundColor3 = Theme.Danger }, EASE_FAST)
+			TweenTheme(bar, "BackgroundColor3", "TextBright", EASE_FAST)
 		end
 	end)
 	connect(closeBtn.MouseLeave, function()
+		Tween(closeBtn, { BackgroundTransparency = 1 }, EASE_FAST)
 		for _, bar in closeBars do
-			Tween(bar, { BackgroundColor3 = Theme.TextDim }, EASE_FAST)
+			TweenTheme(bar, "BackgroundColor3", "TextDim", EASE_FAST)
 		end
 	end)
 	local refresh_pending = false
