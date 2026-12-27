@@ -10785,7 +10785,9 @@ function Library:atmosphere(surface, radius, rise)
 			Rotation = field.fade and 90 or 0,
 			Parent = frame,
 		})
-		if field.offset then
+		if rise and not field.offset then
+			frame.Visible = false
+		elseif field.offset then
 			frame.Visible = pcall(function()
 				gradient.Type = Enum.GradientType.Elliptical
 				gradient.Scale = field.scale
@@ -10883,10 +10885,9 @@ function Library:atmosphere(surface, radius, rise)
 	return atmosphere
 end
 
-function Library:floating_glow(gui, surface, radius)
-	const atmosphere = self:atmosphere(surface, radius, 0.22)
-	-- Small cards need more color than a whole window before the glow reads.
-	atmosphere.opacity = 1.9
+function Library:floating_glow(gui, surface, radius, rise, opacity)
+	const atmosphere = self:atmosphere(surface, radius, rise)
+	atmosphere.opacity = opacity
 	atmosphere:set("idle", 0)
 	gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 		atmosphere:play(gui.Enabled)
@@ -14868,7 +14869,7 @@ function Library:CreateHotkeyPanel(opts)
 	Corner(outline, 25)
 	local panelStroke = Stroke(outline, Theme.WindowBorder)
 	self:Tag(panelStroke, { Color = "WindowBorder" })
-	self:floating_glow(gui, outline, 25)
+	self:floating_glow(gui, outline, 25, 1.35, 0.6)
 	local panelScale = New("UIScale", { Scale = 1, Parent = panel })
 	Library:RegisterStandaloneScale(panelScale)
 	local inner = New("Frame", {
@@ -17793,7 +17794,7 @@ function Library:cursor_hud()
 	})
 	Corner(outline, radius - 1)
 	library:Tag(Stroke(outline, Theme.WindowBorder), { Color = "WindowBorder" })
-	const glow = library:floating_glow(gui, outline, radius - 1)
+	const glow = library:floating_glow(gui, outline, radius - 1, 0.05, 0.8)
 	const masks = {}
 	local face, mask_height
 	local unavailable = editable_unavailable
@@ -18044,6 +18045,9 @@ function Library:cursor_hud()
 			move_meter_trail(meter)
 		end
 		move_meter(meter, animate)
+		if meter == hp then
+			glow:lean_to(meter.Ratio - 0.5)
+		end
 	end
 
 	local function layout_header()
