@@ -2041,8 +2041,10 @@ AttachScrollHint = function(scroller, opts)
 				UDim2.new(scroller.Position.X.Scale, scroller.Position.X.Offset, bottomScale, bottomOffset)
 			overlay.AnchorPoint = Vector2.new(scroller.AnchorPoint.X, 1)
 		else
-			overlay.Size = UDim2.new(1, -2, 0, hintHeight)
-			overlay.Position = UDim2.new(0, 1, bottomScale, bottomOffset - (flushBottom and 1 or 0))
+			-- Panels have a 1px border to stay inside of. The page has none, so its fade covers it to the edge.
+			const inset = opts.PanelEdge and 0 or 1
+			overlay.Size = UDim2.new(1, -inset * 2, 0, hintHeight)
+			overlay.Position = UDim2.new(0, inset, bottomScale, bottomOffset - (flushBottom and inset or 0))
 			overlay.AnchorPoint = Vector2.new(0, 1)
 		end
 
