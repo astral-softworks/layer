@@ -272,7 +272,7 @@ return function(Library)
 				syncPickers()
 				modal.Scroller.CanvasPosition = Vector2.zero
 				if view == "presets" then
-					grid:Play()
+					grid:Play(modal.Scroller)
 				else
 					self.Library:slide_in(colorRows)
 				end
@@ -383,8 +383,13 @@ return function(Library)
 				grid.Refresh()
 			end
 			modal:Toggle()
-			if opening and grid.Instance.Visible then
-				grid:Play()
+			if not opening then
+				return
+			end
+			if grid.Instance.Visible then
+				grid:Play(modal.Scroller)
+			else
+				self.Library:slide_in(self.Library:in_view(colorRows, modal.Scroller))
 			end
 		end)
 

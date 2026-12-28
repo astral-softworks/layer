@@ -605,7 +605,7 @@ function Library:LoadAddon(name)
 		local fetched, source = pcall(function()
 			local url = self.BaseUrl .. path
 			if name == "ThemeManager" then
-			url ..= "?revision=theme-fade"
+			url ..= "?revision=theme-view"
 		elseif name == "Icons" then
 				url ..= "?revision=keybind-command-line"
 			elseif name == "SaveManager" then
@@ -4776,13 +4776,27 @@ function Library:cascade(objects, offset, homes)
 	end
 end
 
+-- The objects a scrolled panel is currently showing, so entrances play where someone is looking.
+function Library:in_view(objects, scroller)
+	const top = scroller.AbsolutePosition.Y
+	const bottom = top + scroller.AbsoluteSize.Y
+	const shown = {}
+	for _, object in objects do
+		const y = object.AbsolutePosition.Y
+		if y + object.AbsoluteSize.Y > top and y < bottom then
+			shown[#shown + 1] = object
+		end
+	end
+	return shown
+end
+
 -- Rows in a list cannot move, so their contents slide in instead.
 function Library:slide_in(rows)
 	const homes = self.slide_homes or setmetatable({}, { __mode = "k" })
 	self.slide_homes = homes
 	const parts = {}
 	for index, row in rows do
-		if index > 10 then
+		if index > 12 then
 			break
 		end
 		for _, child in row:GetChildren() do
@@ -4913,10 +4927,7 @@ function Elements:ThemeGrid(opts)
 		})
 		Corner(tile, 16)
 		homes[tile] = tile.Position
-		-- Only the tiles that can be on screen take part in the entrance.
-		if index <= columns * 5 then
-			tiles[#tiles + 1] = tile
-		end
+		tiles[#tiles + 1] = tile
 		rings[name] = New("UIStroke", {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Parent = tile,
@@ -4961,8 +4972,8 @@ function Elements:ThemeGrid(opts)
 	end, grid)
 	paint()
 	const api = { Instance = grid, Refresh = paint }
-	function api:Play()
-		Library:cascade(tiles, nil, homes)
+	function api:Play(scroller)
+		Library:cascade(Library:in_view(tiles, scroller), nil, homes)
 	end
 	return api
 end
