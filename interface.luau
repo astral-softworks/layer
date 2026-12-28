@@ -17221,7 +17221,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		local rightInset = phase and watermarkSidePadding + 2 or (height - switch_height) / 2
 		local amountWidth = 0
 		if has_amount then
-			const amount_size = Theme.TextSize - (has_toggle and 2 or 0)
+			const amount_size = Theme.TextSize - (has_toggle and 2 or 1)
 			local measured = estimate_text_width(amountText, amount_size)
 			amountWidth = math.clamp(math.ceil(measured) + 2, 24, phase and 420 or has_toggle and 300 or 140)
 		end
@@ -17315,12 +17315,12 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 					activity.Amount.TextXAlignment = Enum.TextXAlignment.Left
 				else
 					activity.Amount.AnchorPoint = Vector2.new(1, 0.5)
-					activity.Amount.Position = UDim2.new(1, layout.HasMeter and -watermark_switch_space or 0, 0.5, layout.Offset)
-					-- The same size and box as the name, so Roblox puts both on the same baseline.
-					activity.Amount.Size = UDim2.fromOffset(layout.AmountWidth, layout.Height)
+					-- Roblox draws this size one pixel lower than the name, so it moves up to share the name's baseline.
+					activity.Amount.Position = UDim2.new(1, layout.HasMeter and -watermark_switch_space or 0, 0.5, layout.Offset - 1)
+					activity.Amount.Size = UDim2.fromOffset(layout.AmountWidth, 20)
 					activity.Amount.TextXAlignment = Enum.TextXAlignment.Right
 				end
-				activity.Amount.TextSize = Theme.TextSize - (gear_on and 2 or 0)
+				activity.Amount.TextSize = Theme.TextSize - (gear_on and 2 or 1)
 				self:Tag(activity.Amount, { TextColor3 = gear_on and "TextDim" or "TextBright" })
 			end
 			if layout.HasMeter then
