@@ -605,7 +605,7 @@ function Library:LoadAddon(name)
 		local fetched, source = pcall(function()
 			local url = self.BaseUrl .. path
 			if name == "ThemeManager" then
-			url ..= "?revision=theme-view"
+			url ..= "?revision=theme-fade-save"
 		elseif name == "Icons" then
 				url ..= "?revision=keybind-command-line"
 			elseif name == "SaveManager" then
@@ -14574,10 +14574,11 @@ function Library:ApplyThemeByName(name)
 end
 
 function Library:GetThemeConfigValue()
-	self:finish_theme_fade()
+	-- A running fade is saved as where it is heading. The unsaved-changes check reads this mid-fade.
+	const goal = self.theme_fade and self.theme_fade.goal
 	local colors = {}
 	for _, key in THEME_ORDER do
-		local color = Theme[key]
+		local color = goal and goal[key] or Theme[key]
 		if typeof(color) == "Color3" then
 			colors[key] = ToHex(color, ThemeAlpha[key] or 1)
 		end
