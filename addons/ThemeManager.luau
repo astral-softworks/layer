@@ -257,6 +257,21 @@ return function(Library)
 			dirty = false
 		end
 
+		local grid
+		local colorRows = {}
+		content:Segmented({
+			Options = { "presets", "colors" },
+			Callback = function(view)
+				grid.Instance.Visible = view == "presets"
+				for _, row in colorRows do
+					row.Visible = view == "colors"
+				end
+				syncPickers()
+				modal.Scroller.CanvasPosition = Vector2.zero
+			end,
+		})
+
+		-- Hidden, but configs still save and load the preset through it.
 		presetBox = content:Dropdown({
 			Text = "preset",
 			Flag = "theme_preset",
@@ -271,7 +286,18 @@ return function(Library)
 			end,
 		})
 
-		content:Divider()
+		presetBox.Instance.Visible = false
+
+		grid = content:ThemeGrid({
+			Names = self:Names(),
+			Presets = self.Presets,
+			Current = function()
+				return self.Current
+			end,
+			Callback = function(name)
+				presetBox:Set(name)
+			end,
+		})
 
 		for _, entry in self.Keys do
 			local key, label = entry[1], entry[2]
@@ -295,22 +321,30 @@ return function(Library)
 			})
 		end
 
-		content:Divider()
-
-		content:Button({
+		local reset = content:Button({
 			Text = "reset colors",
 			Callback = function()
-				for key, color in defaults do
-					Theme[key] = color
+				for key in defaults do
 					alphas[key] = 1
 				end
-				self.Current = "facility"
-				self.Library:Repaint()
+				if not self:Apply(self.Current) then
+					for key, color in defaults do
+						Theme[key] = color
+					end
+					self.Library:Repaint()
+				end
 				syncPickers()
-				if presetBox then presetBox:Set("facility", true) end
 				dirty = true
 			end,
 		})
+
+		for _, entry in self.Keys do
+			table.insert(colorRows, pickers[entry[1]].Instance)
+		end
+		table.insert(colorRows, reset.Instance)
+		for _, row in colorRows do
+			row.Visible = false
+		end
 
 		modal.OnClose = function()
 			if not dirty or self.AutoSave then
@@ -331,7 +365,12 @@ return function(Library)
 		end
 
 		window:IconAction("paintbrush", function()
-			if not modal.Open then takeSnapshot() end
+			if not modal.Open then
+				takeSnapshot()
+				syncPickers()
+				presetBox:Set(self.Current, true)
+				grid.Refresh()
+			end
 			modal:Toggle()
 		end)
 

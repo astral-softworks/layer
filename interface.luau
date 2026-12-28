@@ -604,7 +604,9 @@ function Library:LoadAddon(name)
 		end
 		local fetched, source = pcall(function()
 			local url = self.BaseUrl .. path
-			if name == "Icons" then
+			if name == "ThemeManager" then
+			url ..= "?revision=preset-grid"
+		elseif name == "Icons" then
 				url ..= "?revision=keybind-command-line"
 			elseif name == "SaveManager" then
 				url ..= "?revision=autoload-option-label"
@@ -4679,6 +4681,154 @@ local function MakeButton(parent, opts, size, order)
 		Library:SafeCallback(opts.Text or "button", opts.Callback)
 	end))
 	return btn, state, text
+end
+
+-- A pill switch between two or more views.
+function Elements:Segmented(opts)
+	opts = opts or {}
+	const options = opts.Options
+	const row = New("Frame", {
+		Size = UDim2.new(1, 0, 0, 36),
+		BackgroundColor3 = Theme.Field,
+		BorderSizePixel = 0,
+		Parent = self.Container,
+		ThemeTag = { BackgroundColor3 = "Field" },
+	})
+	Corner(row, 18)
+	const marker = New("Frame", {
+		Size = UDim2.new(1 / #options, -6, 1, -6),
+		BackgroundColor3 = Theme.Highlight,
+		BorderSizePixel = 0,
+		Parent = row,
+		ThemeTag = { BackgroundColor3 = "Highlight" },
+	})
+	Corner(marker, 15)
+	const labels = {}
+	local selected = opts.Default or options[1]
+
+	const function paint(animate)
+		const index = table.find(options, selected)
+		const goal = UDim2.new((index - 1) / #options, 3, 0, 3)
+		if animate and AnimationInfo("Tab").Time > 0 then
+			SpringTween(marker, { Position = goal }, 0.3, 0.82, 620)
+		else
+			marker.Position = goal
+		end
+		const ink = Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5)
+		for name, label in labels do
+			label.TextColor3 = name == selected and ink or Theme.Text
+		end
+	end
+
+	for index, name in options do
+		const button = New("TextButton", {
+			Size = UDim2.fromScale(1 / #options, 1),
+			Position = UDim2.fromScale((index - 1) / #options, 0),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Text = "",
+			ZIndex = marker.ZIndex + 1,
+			Parent = row,
+		})
+		const label = Label(button, name, Theme.Text)
+		label.Size = UDim2.fromScale(1, 1)
+		label.TextXAlignment = Enum.TextXAlignment.Center
+		label.ZIndex = button.ZIndex
+		labels[name] = label
+		Track(button.Activated:Connect(function()
+			if selected == name then
+				return
+			end
+			selected = name
+			paint(true)
+			Library:SafeCallback("segmented", opts.Callback, name)
+		end))
+	end
+
+	Library:OnRepaint(function()
+		paint()
+	end, row)
+	paint()
+	return { Instance = row }
+end
+
+-- Every preset drawn in its own colors, so picking one does not mean reading a list of names.
+function Elements:ThemeGrid(opts)
+	opts = opts or {}
+	const columns, cell, gap = 3, 58, 8
+	const grid = New("Frame", {
+		Size = UDim2.new(1, 0, 0, math.ceil(#opts.Names / columns) * (cell + gap) - gap),
+		BackgroundTransparency = 1,
+		Parent = self.Container,
+	})
+	const rings = {}
+
+	const function paint()
+		const current = opts.Current()
+		for name, ring in rings do
+			const chosen = name == current
+			ring.Color = chosen and Theme.Highlight or Theme.TextDim
+			ring.Thickness = chosen and 2 or 1
+			ring.Transparency = chosen and 0 or 0.75
+		end
+	end
+
+	for index, name in opts.Names do
+		const preset = opts.Presets[name]
+		const column = (index - 1) % columns
+		const tile = New("TextButton", {
+			Size = UDim2.new(1 / columns, -math.ceil(gap * (columns - 1) / columns), 0, cell),
+			Position = UDim2.new(column / columns, math.floor(column * gap / columns), 0, (index - 1) // columns * (cell + gap)),
+			BackgroundColor3 = preset.Bg,
+			ThemeTag = { BackgroundColor3 = false },
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Parent = grid,
+		})
+		Corner(tile, 16)
+		rings[name] = New("UIStroke", {
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Parent = tile,
+			ThemeTag = { Color = false },
+		})
+
+		const highlight = New("Frame", {
+			Size = UDim2.fromOffset(26, 12),
+			Position = UDim2.fromOffset(11, 11),
+			BackgroundColor3 = preset.Highlight or preset.Accent,
+			ThemeTag = { BackgroundColor3 = false },
+			BorderSizePixel = 0,
+			Parent = tile,
+		})
+		Corner(highlight, 6)
+		const accent = New("Frame", {
+			Size = UDim2.fromOffset(12, 12),
+			Position = UDim2.fromOffset(41, 11),
+			BackgroundColor3 = preset.Accent,
+			ThemeTag = { BackgroundColor3 = false },
+			BorderSizePixel = 0,
+			Parent = tile,
+		})
+		Corner(accent, 6)
+
+		const ink = preset.Light and Color3.fromRGB(24, 24, 28) or Color3.fromRGB(235, 235, 240)
+		const label = Label(tile, name, ink, Theme.TextSize - 2)
+		Library:Tag(label, { TextColor3 = false })
+		label.TextColor3 = ink
+		label.Position = UDim2.fromOffset(11, 31)
+		label.Size = UDim2.new(1, -18, 0, 18)
+		label.TextTruncate = Enum.TextTruncate.AtEnd
+
+		Track(tile.InputBegan:Connect(Ripple(tile, "TextDim")))
+		Track(tile.Activated:Connect(function()
+			Library:SafeCallback("theme", opts.Callback, name)
+		end))
+	end
+
+	Library:OnRepaint(paint, grid)
+	paint()
+	return { Instance = grid, Refresh = paint }
 end
 
 function Elements:Button(opts)
@@ -9960,7 +10110,8 @@ function Window:Modal(opts)
 		ZIndex = 280,
 		Parent = card,
 	})
-	local heading = Label(header, opts.Title or "panel", Theme.TextBright, Theme.TextSize + 2, Theme.FontMedium)
+	local heading = Label(header, opts.Title or "panel", Theme.Accent, Theme.TextSize + 2)
+	Library:Tag(heading, { TextColor3 = "Accent" })
 	heading.Position = UDim2.fromOffset(16, 3)
 	heading.Size = UDim2.new(1, -48, 1, 0)
 	heading.ZIndex = 210
@@ -21676,7 +21827,8 @@ function Library:ServerBrowser(opts)
 		BorderSizePixel = 0,
 		Parent = main,
 	})
-	local heading = Label(topBar, opts.Title or "servers", Theme.Accent, Theme.TextSize + 1, Theme.FontMedium)
+	local heading = Label(topBar, opts.Title or "servers", Theme.Accent, Theme.TextSize + 2)
+	Library:Tag(heading, { TextColor3 = "Accent" })
 	heading.Position = UDim2.fromOffset(panelInset + 2, 0)
 	heading.Size = UDim2.new(0.68, -110, 1, 0)
 	heading.TextTruncate = Enum.TextTruncate.AtEnd
@@ -21700,7 +21852,7 @@ function Library:ServerBrowser(opts)
 		Parent = topBar,
 	})
 	Corner(refreshBtn, 13)
-	local refreshIcon = AttachIcon(refreshBtn, "arrow-clockwise", Theme.TextDim, 15)
+	local refreshIcon = AttachIcon(refreshBtn, "arrow-clockwise", Theme.Text, 15)
 	if refreshIcon then
 		refreshIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 		refreshIcon.Position = UDim2.fromScale(0.5, 0.5)
@@ -21884,51 +22036,101 @@ function Library:ServerBrowser(opts)
 
 	local function addRow(server, index)
 		local row = New("Frame", {
-			Size = UDim2.new(1, 0, 0, 52),
+			Size = UDim2.new(1, 0, 0, 58),
 			BackgroundColor3 = Theme.Section,
 			BorderSizePixel = 0,
 			LayoutOrder = index,
 			Parent = list,
 			ThemeTag = { BackgroundColor3 = "Section" },
 		})
-		Corner(row, 12)
-		Library:Tag(Stroke(row, Theme.SectionBorder), { Color = "SectionBorder" })
+		Corner(row, 18)
 
-		const players = Label(row, "", Theme.TextBright)
-		players.Position = UDim2.fromOffset(12, 8)
-		players.Size = UDim2.new(1, -100, 0, 16)
+		const players = Label(row, "", Theme.TextBright, Theme.TextSize + 2)
+		players.Position = UDim2.fromOffset(16, 10)
+		players.Size = UDim2.new(1, -180, 0, 20)
 		players.TextTruncate = Enum.TextTruncate.AtEnd
 
-		const meta = Label(row, "", Theme.TextCode, Theme.TextSize - 2)
-		meta.Position = UDim2.fromOffset(12, 26)
-		meta.Size = UDim2.new(1, -100, 0, 18)
+		const meta = Label(row, "", Theme.TextCode, Theme.TextSize - 3)
+		meta.Position = UDim2.fromOffset(16, 31)
+		meta.Size = UDim2.new(1, -180, 0, 18)
 		meta.TextTruncate = Enum.TextTruncate.AtEnd
 
-		local joinFrame = New("Frame", {
-			Size = UDim2.fromOffset(66, 28),
+		-- How full the server is, readable at a glance.
+		const rail = New("Frame", {
+			Size = UDim2.fromOffset(64, 6),
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -12, 0.5, 0),
-			BackgroundColor3 = Theme.Highlight,
+			Position = UDim2.new(1, -92, 0.5, 0),
+			BackgroundColor3 = Theme.Track,
 			BorderSizePixel = 0,
 			Parent = row,
+			ThemeTag = { BackgroundColor3 = "Track" },
+		})
+		Corner(rail, 3)
+		const fill = New("Frame", {
+			BackgroundColor3 = Theme.Highlight,
+			BorderSizePixel = 0,
+			Parent = rail,
 			ThemeTag = { BackgroundColor3 = "Highlight" },
 		})
-		Corner(joinFrame, 14)
+		Corner(fill, 3)
+
+		local joinFrame = New("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -12, 0.5, 0),
+			BorderSizePixel = 0,
+			Parent = row,
+		})
+		Corner(joinFrame, 18)
 
 		local joinBtn = New("TextButton", {
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			AutoButtonColor = false,
-			Text = "join",
-			TextColor3 = Theme.Window,
-			ThemeTag = { TextColor3 = "Window" },
-			TextSize = Theme.TextSize,
-			Font = Theme.FontMedium,
+			Text = "",
 			Parent = joinFrame,
 		})
+		const word = Label(joinBtn, "join", Theme.Window)
+		word.Size = UDim2.fromScale(1, 1)
+		word.TextXAlignment = Enum.TextXAlignment.Center
+		const arrow = AttachIcon(joinBtn, "arrow-right", Theme.TextBright, 16)
+		if arrow then
+			arrow.AnchorPoint = Vector2.new(0.5, 0.5)
+			arrow.Position = UDim2.fromScale(0.5, 0.5)
+		end
 
-		Track(joinBtn.InputBegan:Connect(Ripple(joinFrame, "Window")))
-		const entry = { frame = row, players = players, meta = meta, server = server }
+		const entry = { frame = row, players = players, meta = meta, server = server, fill = fill }
+		local best, hovered = false, false
+		-- The best server gets the solid button. The rest stay quiet until hovered.
+		const function paint()
+			const solid = best or hovered
+			const ink = Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5)
+			joinFrame.BackgroundColor3 = solid and Theme.Highlight or Theme.Field
+			joinFrame.Size = UDim2.fromOffset(best and 64 or 36, 36)
+			word.Visible = best or arrow == nil
+			word.TextColor3 = solid and ink or Theme.TextBright
+			if arrow then
+				arrow.Visible = not best
+				arrow.ImageColor3 = solid and ink or Theme.TextBright
+			end
+		end
+		function entry.set_best(value)
+			if best ~= value then
+				best = value
+				paint()
+			end
+		end
+		Library:OnRepaint(paint, row)
+		paint()
+
+		Track(joinBtn.MouseEnter:Connect(function()
+			hovered = true
+			paint()
+		end))
+		Track(joinBtn.MouseLeave:Connect(function()
+			hovered = false
+			paint()
+		end))
+		Track(joinBtn.InputBegan:Connect(Ripple(joinFrame, "TextBright")))
 		Track(joinBtn.Activated:Connect(function()
 			const server = entry.server
 			Library:Notify(opts.Title or "servers", "teleporting...", 3)
@@ -22003,6 +22205,10 @@ function Library:ServerBrowser(opts)
 				end
 				entry.players.Text = string.format("%d / %d players", srv.playing or 0, srv.maxPlayers or 0)
 				entry.meta.Text = string.format("%d ms  -  %d fps", math.floor(ping), math.floor(srv.fps or 0))
+				const full = math.clamp((srv.playing or 0) / math.max(1, srv.maxPlayers or 0), 0, 1)
+				entry.fill.Size = UDim2.fromScale(full, 1)
+				entry.fill.Visible = full > 0
+				entry.set_best(shown == 1)
 				if shown >= (opts.MaxRows or 40) then
 					break
 				end
@@ -22016,7 +22222,7 @@ function Library:ServerBrowser(opts)
 			end
 			statusLabel.Text = shown == 1 and "1 server" or shown .. " servers"
 			if opts.Height == nil then
-				local contentHeight = shown * 52 + math.max(0, shown - 1) * 7
+				local contentHeight = shown * 58 + math.max(0, shown - 1) * 7
 				local height = math.clamp(headerHeight + contentHeight + 2 * panelInset, 180, 420)
 				main.Size = UDim2.fromOffset(main.Size.X.Offset, height)
 			end
@@ -22099,7 +22305,7 @@ function Library:ServerBrowser(opts)
 	end))
 	Track(refreshBtn.MouseLeave:Connect(function()
 		if refreshIcon then
-			Tween(refreshIcon, { ImageColor3 = Theme.TextDim }, EASE_FAST)
+			Tween(refreshIcon, { ImageColor3 = Theme.Text }, EASE_FAST)
 		end
 	end))
 
