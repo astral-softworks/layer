@@ -19765,7 +19765,7 @@ function Library:PlayerMenu(opts)
 			ZIndex = 2,
 			Parent = relationTrack,
 		})
-		local label = Label(button, relation, Theme.TextDim, playerTextSize - 1)
+		local label = Label(button, relation, Theme.TextDim, playerTextSize)
 		label.Size = UDim2.fromScale(1, 1)
 		label.TextXAlignment = Enum.TextXAlignment.Center
 		relationLabels[relation] = label
