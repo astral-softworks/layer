@@ -4278,12 +4278,13 @@ local function place_subpixel(image, origin, center, size, cell, inset, from_x, 
 	const width = math.max(math.min(math.floor(left.X + size.X), to_x or math.huge) - x, 1)
 	const height = math.max(math.floor(left.Y + size.Y) - y, 1)
 	-- UDim2 offsets drop fractions, so scale keeps the image on whole pixels.
+	-- The extra fiftieth of a pixel keeps float error from opening a line between pieces that touch.
 	const parent = image.Parent.AbsoluteSize
 	if parent.X <= 0 or parent.Y <= 0 then
 		return
 	end
-	const pos = UDim2.fromScale((x - origin.X) / parent.X, (y - origin.Y) / parent.Y)
-	const bounds = UDim2.fromScale(width / parent.X, height / parent.Y)
+	const pos = UDim2.fromScale((x - origin.X + 0.02) / parent.X, (y - origin.Y + 0.02) / parent.Y)
+	const bounds = UDim2.fromScale((width + 0.02) / parent.X, (height + 0.02) / parent.Y)
 	if image.Position ~= pos then
 		image.Position = pos
 	end
@@ -4433,7 +4434,7 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		const cap = Vector2.new(diameter, diameter) * (64 / 56)
 		const first = position + Vector2.new(radius, radius)
 		const last = Vector2.new(position.X + size.X - radius, first.Y)
-		-- The caps end on whole pixels.
+		-- The three pieces meet on whole pixels.
 		local left, right = math.round(first.X), math.round(last.X)
 		if right <= left then
 			left = math.round((first.X + last.X) / 2)
@@ -4441,10 +4442,11 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		end
 		place_subpixel(images[1], origin, first, cap, cell, nil, nil, left)
 		place_subpixel(images[2], origin, last, cap, cell, nil, right)
-		-- The middle tucks a pixel under each cap, so rounding in the engine cannot open a line between them.
+		-- The pieces must not overlap: a fading or see-through pill would show the overlap as a brighter line.
 		const middle = images[3]
-		middle.Position = UDim2.fromScale((left - 1 - origin.X) / bounds.X, images[1].Position.Y.Scale)
-		middle.Size = UDim2.fromScale((right - left + 2) / bounds.X, images[1].Size.Y.Scale)
+		middle.Visible = right > left
+		middle.Position = UDim2.fromScale((left - origin.X + 0.02) / bounds.X, images[1].Position.Y.Scale)
+		middle.Size = UDim2.fromScale((right - left + 0.02) / bounds.X, images[1].Size.Y.Scale)
 		middle.ImageRectOffset = Vector2.new(cell / 2 - 1, images[1].ImageRectOffset.Y)
 		middle.ImageRectSize = Vector2.new(2, images[1].ImageRectSize.Y)
 	end
