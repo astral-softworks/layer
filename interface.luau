@@ -15333,17 +15333,22 @@ function Library:GetGameName()
 end
 
 local watermarkLogoAsset = "rbxassetid://77937935234555"
-local watermarkLogoSize, watermarkLogoGap, watermarkSidePadding = 20, 9, 16
+local watermarkLogoSize, watermarkLogoGap, watermarkSidePadding = 20, 9, 14
 local watermarkBrandInset = watermarkLogoSize + watermarkLogoGap
 local watermarkContentInset = watermarkSidePadding + watermarkBrandInset
 local watermarkHeight, watermarkBubbleGap = 40, 8
-local watermarkStatsHeight, watermarkMeterHeight, watermarkSliderHeight = 40, 48, 56
+local watermarkStatsHeight, watermarkMeterHeight = 40, 48
 const watermark_idle_height = 40
 const watermark_alert_height = 44
 local watermarkIdlePadding = 11
-const watermark_switch_space = switch_width + 14
+const watermark_switch_space = switch_width + 12
 const watermark_loader_width = 44
 local watermarkMinWidth = watermarkBrandInset + 2 * watermarkIdlePadding
+
+-- One clear pixel on each side keeps the edges smooth while the icon moves.
+const function logo_raster_size(scale)
+	return math.max(math.round(watermarkLogoSize * scale), 8) + 2
+end
 
 -- Vendored from Fraktality/spr at 665be1721c2a85e5cdfd9d44888d85dfc920626a.
 --[==[
@@ -16535,20 +16540,33 @@ function Library:CreateWatermark(opts)
 			0.4, 110.4, 2.8, 104, 7.1, 98.8, 13.3, 95.3, 21, 94,
 		} },
 	}
-	const padded_paths = {}
-	for index, layer in watermarkLogoPaths do
-		const contours = {}
-		for index, contour in layer do
-			const points = {}
-			for index, coordinate in contour do
-				points[index] = 16 + coordinate * 0.875
+	-- Lines up the edges and gaps of the three layers with whole pixels, so small sizes stay sharp.
+	const function get_logo_content(size)
+		const inner = size - 2
+		const bar, gap = math.round(inner * 0.145), math.max(math.round(inner * 0.04), 1)
+		const from = { 0, 38.7, 48.4, 83.9, 94, 256 }
+		const to = { 0, bar, bar + gap, 2 * bar + gap, 2 * (bar + gap), inner }
+		const function fit(coordinate)
+			local index = 1
+			while index < 5 and coordinate > from[index + 1] do
+				index += 1
 			end
-			contours[index] = points
+			const progress = (coordinate - from[index]) / (from[index + 1] - from[index])
+			return to[index] + (to[index + 1] - to[index]) * progress
 		end
-		padded_paths[index] = contours
+		const paths = {}
+		for index, layer in watermarkLogoPaths do
+			const points = {}
+			for point = 1, #layer[1], 2 do
+				points[point] = (1 + inner - fit(256 - layer[1][point])) * 256 / size
+				points[point + 1] = (1 + fit(layer[1][point + 1])) * 256 / size
+			end
+			paths[index] = { points }
+		end
+		return get_editable_icon("layer-logo-subpixel", paths, size, false, { 140, 196, 255 })
 	end
-	local raster_size = math.max(8, math.round(watermarkLogoSize * GetFrameRenderScale(logoLayer) * 8 / 7))
-	const logo_content = get_editable_icon("layer-logo-subpixel", padded_paths, raster_size, false, { 140, 196, 255 })
+	local raster_size = logo_raster_size(GetFrameRenderScale(logoLayer))
+	const logo_content = get_logo_content(raster_size)
 	if logo_content then
 		logo.ImageTransparency = 1
 		const image = New("ImageLabel", {
@@ -16567,9 +16585,9 @@ function Library:CreateWatermark(opts)
 			if size.X <= 0 or size.Y <= 0 then
 				return
 			end
-			const target_size = math.max(8, math.round(size.Y * 8 / 7))
+			const target_size = logo_raster_size(scale)
 			if target_size ~= raster_size then
-				const content = get_editable_icon("layer-logo-subpixel", padded_paths, target_size, false, { 140, 196, 255 })
+				const content = get_logo_content(target_size)
 				if content then
 					image.ImageContent = content
 					raster_size = target_size
@@ -16579,7 +16597,8 @@ function Library:CreateWatermark(opts)
 				bounds.X * logo.Position.X.Scale + logo.Position.X.Offset * scale + (0.5 - logo.AnchorPoint.X) * size.X,
 				bounds.Y * logo.Position.Y.Scale + logo.Position.Y.Offset * scale + (0.5 - logo.AnchorPoint.Y) * size.Y
 			)
-			place_subpixel(image, origin, center, size * (8 / 7), raster_size)
+			-- Drawn at the exact size of its texture, so it is sharp whenever it rests on whole pixels.
+			place_subpixel(image, origin, center, Vector2.one * raster_size, raster_size)
 		end
 		Track(logo:GetPropertyChangedSignal("Position"):Connect(paint_logo))
 		Track(logoLayer:GetPropertyChangedSignal("AbsolutePosition"):Connect(paint_logo))
@@ -16640,7 +16659,7 @@ function Library:CreateWatermark(opts)
 
 	const meter = New("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 0, 0.5, 10),
+		Position = UDim2.new(0, 0, 0.5, 9),
 		Size = UDim2.new(1, -watermark_switch_space, 0, 16),
 		BackgroundTransparency = 1,
 		Visible = false,
@@ -16754,7 +16773,7 @@ function Library:CreateWatermark(opts)
 		if area.X < 1 or area.Y < 1 then
 			return
 		end
-		const thickness = 5 * render_scale
+		const thickness = (line == loader and 5 or 4) * render_scale
 		const from, to = thickness * 0.5 + 0.5, area.X - thickness * 0.5 - 0.5
 		const drawn = draw(function(pixels, w, h)
 			if line == loader then
@@ -16768,7 +16787,7 @@ function Library:CreateWatermark(opts)
 				draw_wave(pixels, w, h, rest, to, thickness, Theme.Track, 0, 24, 0)
 			end
 			if ratio > 0 then
-				const amplitude = (1.6 + 1.6 * activity.Energy) * render_scale
+				const amplitude = (1.4 + 1.4 * activity.Energy) * render_scale
 				draw_wave(pixels, w, h, from, tip, thickness, Theme[activity.MeterKey], amplitude, 24 * render_scale, activity.Phase)
 			end
 		end)
@@ -16860,6 +16879,15 @@ do
 		motion.LogoPosition = motion.LogoStart:Lerp(motion.LogoGoal, progress)
 	end
 
+	-- Moves the resting spot by less than a pixel, so the icon lands on whole pixels.
+	local function snap_logo(layer, goal)
+		const scale = GetFrameRenderScale(layer)
+		const half = logo_raster_size(scale) / 2
+		const left = layer.AbsolutePosition.X + (layer.AbsoluteSize.X + watermarkLogoSize * scale) / 2 + goal.X * scale - half
+		const top = layer.AbsolutePosition.Y + goal.Y * scale / 2 - half
+		return goal + Vector2.new(math.round(left) - left, 2 * (math.round(top) - top)) / scale
+	end
+
 	function setWatermarkShape(library, width, duration, height, bounce)
 		local activity = library.WatermarkActivity
 		local panel, surface = library.WatermarkPanel, library.WatermarkSurface
@@ -16883,7 +16911,7 @@ do
 		local active = activity.Active
 		local targetShift = active and watermarkSidePadding - width / 2 or -library.WatermarkContent.Size.X.Offset / 2
 		local shapeGoal = Vector2.new(width, height)
-		local logoGoal = Vector2.new(targetShift, height)
+		local logoGoal = snap_logo(activity.LogoLayer, Vector2.new(targetShift, height))
 		if motion.ShapeGoal ~= shapeGoal or motion.LogoGoal ~= logoGoal then
 			motion.ShapeGoal = shapeGoal
 			motion.LogoStart, motion.LogoGoal = motion.LogoPosition, logoGoal
@@ -17189,7 +17217,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		end
 		local hasMeter = not has_toggle and amountText ~= nil
 		const has_amount = amountText ~= nil
-		const height = hasMeter and watermarkSliderHeight or (has_toggle and has_amount) and watermarkMeterHeight or watermark_alert_height
+		const height = has_amount and watermarkMeterHeight or watermark_alert_height
 		local rightInset = phase and watermarkSidePadding + 2 or (height - switch_height) / 2
 		local amountWidth = 0
 		if has_amount then
@@ -17197,9 +17225,9 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			local measured = estimate_text_width(amountText, amount_size)
 			amountWidth = math.clamp(math.ceil(measured) + 2, 24, phase and 420 or has_toggle and 300 or 140)
 		end
-		local trailingWidth = phase and watermark_loader_width + 14 or hasMeter and amountWidth + 12 + watermark_switch_space or watermark_switch_space
+		local trailingWidth = phase and watermark_loader_width + 14 or hasMeter and amountWidth + 6 + watermark_switch_space or watermark_switch_space
 		const text_width = has_toggle and math.max(labelWidth, amountWidth) or labelWidth
-		local minimum = hasMeter and 216 or 138
+		local minimum = hasMeter and 200 or 138
 		local width = math.clamp(text_width + activity.MessageInset + rightInset + trailingWidth + 2, minimum, 480)
 		return {
 			Amount = amountText,
@@ -17212,7 +17240,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			TrailingWidth = trailingWidth,
 			Width = math.min(math.max(width, self.WatermarkLastWidth), getWatermarkMaxWidth(self)),
 			Height = height,
-			Offset = hasMeter and -10 or 0,
+			Offset = hasMeter and -8 or 0,
 		}
 	end
 
@@ -17578,12 +17606,11 @@ function Library:RefreshWatermark()
 		self.WatermarkContent.Size = UDim2.new(UDim.new(0, groupWidth), self.WatermarkContent.Size.Y)
 	end
 
-	if self.WatermarkLastWidth ~= width or oldGroupWidth ~= groupWidth then
-		self.WatermarkLastWidth = width
-		if not activity.Active and not activity.Returning then
-			local resizing = activity.Resize ~= nil
-			setWatermarkShape(self, width, resizing and self.Animations.Enabled ~= false and 0.18 or 0)
-		end
+	self.WatermarkLastWidth = width
+	if not activity.Active and not activity.Returning then
+		-- Runs on every refresh, so the icon is sharp again after the island is moved or scaled.
+		local resizing = activity.Resize ~= nil
+		setWatermarkShape(self, width, resizing and self.Animations.Enabled ~= false and 0.18 or 0)
 	end
 
 	local parts = object.Auto and self:BuildWatermarkParts(object) or {}
