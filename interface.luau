@@ -10925,7 +10925,7 @@ function Window:build_pill_tabs(shell, grip)
 		return SpringTween(object, goal, 0.3, 1, 620)
 	end
 
-	function self:move_tab_pill(button, animate)
+	function self:move_tab_pill(button, animate, settle)
 		const moving = animate and marker.Visible and AnimationInfo("Tab").Time > 0
 		const count = #self.Tabs
 		const spacing = compact and small_pad or wide_pad
@@ -11003,6 +11003,10 @@ function Window:build_pill_tabs(shell, grip)
 			if not moving then
 				left_edge.Value, right_edge.Value = from, to
 				place_marker()
+			elseif settle then
+				-- On a size switch the highlight stays locked to its tab instead of stretching.
+				left_motion = glide(left_edge, { Value = from })
+				right_motion = glide(right_edge, { Value = to })
 			else
 				const function move_edge(edge, value, leads)
 					return SpringTween(edge, { Value = value }, leads and 0.34 or 0.3, leads and 0.82 or 1, leads and 900 or 620)
@@ -11048,7 +11052,23 @@ function Window:build_pill_tabs(shell, grip)
 				right = 74 + math.ceil(actions.AbsoluteContentSize.X / scale)
 			end
 		end
-		const stacked = actions and frame_width - left - right < 224
+		const count = #self.Tabs
+		local text_room = 0
+		full = -tab_gap
+		for _, tab in self.Tabs do
+			const base = tab.Icon and tab.Icon.Size.X.Offset or tab.text_width
+			const text = tab.Icon and tab.text_width + 7 or 0
+			tab.pill_min = base
+			tab.pill_text = text
+			text_room = math.max(text_room, text)
+			full += base + text + tab_gap
+		end
+		-- The narrow form with the longest name open. When it no longer fits beside the tools, the tabs take their own row.
+		local narrow = -tab_gap + text_room + small_pad * count
+		for _, tab in self.Tabs do
+			narrow += tab.pill_min + tab_gap
+		end
+		const stacked = actions and frame_width - left - right - 38 < narrow
 		const center = stacked and -31 or -35
 		grip.Position = UDim2.new(1, -16, 1, center)
 		if actions then
@@ -11061,22 +11081,13 @@ function Window:build_pill_tabs(shell, grip)
 		end
 		dock.Position = UDim2.new(0.5, math.round((left - right) / 2), 1, stacked and -62 or -12)
 		view = math.max(0, frame_width - left - right - 38)
-
-		const count = #self.Tabs
-		full = -tab_gap
-		for _, tab in self.Tabs do
-			const base = tab.Icon and tab.Icon.Size.X.Offset or tab.text_width
-			const text = tab.Icon and tab.text_width + 7 or 0
-			tab.pill_min = base
-			tab.pill_text = text
-			full += base + text + tab_gap
-		end
 		compact = full + wide_pad * count > view
-		-- The tabs keep their size while the window resizes, and snap when what fits changes.
+		-- The tabs keep their size while the window resizes. A spring only restarts when its goal changes,
+		-- so switching sizes glides through the rest of the drag.
 		const fit = `{view} {full} {count}`
 		if rescaled or last_fit ~= fit then
 			last_fit = fit
-			self:move_tab_pill(self.ActiveTab and self.ActiveTab.Button, false)
+			self:move_tab_pill(self.ActiveTab and self.ActiveTab.Button, self.Visible and dock.Visible and not rescaled, true)
 		end
 	end
 	self.layout_pill = layout
@@ -17689,17 +17700,26 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			paint_wave(enabled, 0)
 		else
 			const switch = activity.Switch
+			const function release()
+				if isCurrent() then
+					switch.Press(false)
+				end
+			end
 			const function flip()
 				if isCurrent() then
 					const info = TweenInfo.new(animate and 0.28 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 					switch.Paint(enabled, info)
 					paint_name(enabled, info)
 					paint_wave(enabled, 0.45)
-					switch.Press(false)
+					-- The thumb stays squeezed while it travels, like a key tap in the menu.
+					task.delay(animate and 0.12 or 0, release)
 					activity.Pulse(enabled and "Highlight" or "TextDim", 1)
 				end
 			end
-			if not animate or stateOnly or sameMeter then
+			if not animate then
+				flip()
+			elseif stateOnly or sameMeter then
+				switch.Press(true)
 				flip()
 			else
 				-- The switch shows its old side first, then flips once the island has opened.
