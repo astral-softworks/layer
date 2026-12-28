@@ -5676,15 +5676,20 @@ function Elements:Toggle(opts)
 		paint_switch(TweenInfo.new(0))
 	end, row)
 
+	local hovered = false
+	const function paint_text(info)
+		if customLabel then
+			return
+		end
+		const dimmed = api.Enabled == false and api.Dimmed == true
+		TweenTheme(text, "TextColor3", dimmed and "TextDim" or state and "Accent" or hovered and "TextBright" or "Text", info)
+	end
+	paint_text(TweenInfo.new(0))
+
 	local function render(animate)
 		local info = animate and TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 			or TweenInfo.new(0)
-		local dimmed = api.Enabled == false and api.Dimmed == true
-		local textKey = dimmed and "TextDim" or "Text"
-		if not customLabel then
-			Library:Tag(text, { TextColor3 = textKey })
-			Tween(text, { TextColor3 = Theme[textKey] }, info)
-		end
+		paint_text(info)
 		paint_switch(info)
 	end
 
@@ -5697,11 +5702,7 @@ function Elements:Toggle(opts)
 		api.Enabled = enabled
 		api.Dimmed = dimmed
 		hit.Visible = api.Enabled
-		local textKey = api.Dimmed and "TextDim" or "Text"
-		if not customLabel then
-			Library:Tag(text, { TextColor3 = textKey })
-			Tween(text, { TextColor3 = Theme[textKey] }, EASE_FAST)
-		end
+		paint_text(EASE_FAST)
 		paint_switch(EASE_FAST)
 		return api
 	end
@@ -5764,20 +5765,14 @@ function Elements:Toggle(opts)
 			return
 		end
 		TweenTheme(row, "BackgroundColor3", "FieldHover", EASE_FAST)
-		if customLabel then
-			return
-		end
-		Tween(text, { TextColor3 = Theme.TextBright }, EASE_FAST)
+		hovered = true
+		paint_text(EASE_FAST)
 	end))
 	Track(hit.MouseLeave:Connect(function()
 		switch.Press(false)
 		TweenTheme(row, "BackgroundColor3", "Field", EASE_FAST)
-		if customLabel then
-			return
-		end
-		local textKey = api.Dimmed and "TextDim" or "Text"
-		Library:Tag(text, { TextColor3 = textKey })
-		Tween(text, { TextColor3 = Theme[textKey] }, EASE_FAST)
+		hovered = false
+		paint_text(EASE_FAST)
 	end))
 
 	function api:Keybind(bindOpts)
