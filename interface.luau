@@ -16290,6 +16290,32 @@ function Library:CreateWatermark(opts)
 		ThemeTag = { BackgroundColor3 = false },
 	})
 	New("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = surface })
+	const has_halo, halo = pcall(Instance.new, "UIShadow")
+	local halo_gradient
+	if has_halo then
+		halo.Name = "IslandHalo"
+		halo.Enabled = false
+		halo.Transparency = 1
+		halo.BlurRadius = UDim.new(0, 15)
+		halo.Spread = UDim2.fromOffset(6, 6)
+		halo.Offset = UDim2.fromOffset(0, 0)
+		halo.ShowBehindParent = false
+		halo.Parent = surface
+		self:Tag(halo, { Color = "Accent" })
+		halo_gradient = New("UIGradient", {
+			Type = Enum.GradientType.Conical,
+			Rotation = -110,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.82),
+				NumberSequenceKeypoint.new(0.30, 0.82),
+				NumberSequenceKeypoint.new(0.54, 0.42),
+				NumberSequenceKeypoint.new(0.70, 0),
+				NumberSequenceKeypoint.new(0.82, 0.64),
+				NumberSequenceKeypoint.new(1, 0.82),
+			}),
+			Parent = halo,
+		})
+	end
 	const ripple_face = New("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -16677,6 +16703,8 @@ function Library:CreateWatermark(opts)
 
 	self.WatermarkBrand = brand
 	self.WatermarkActivity = {
+		halo = has_halo and halo or nil,
+		halo_gradient = halo_gradient,
 		Frame = feedback,
 		Logo = logo,
 		LogoLayer = logoLayer,
@@ -16814,6 +16842,10 @@ local function islandEase(progress)
 	-- Build speed early, then ease into the target without overshooting.
 	local remaining = 1 - progress
 	return 1 - remaining ^ 4 * (1 + 4 * progress)
+end
+
+local function islandFadeEase(progress)
+	return progress * progress * (3 - 2 * progress)
 end
 
 local function islandMotionInfo(duration, curve)
@@ -17000,6 +17032,22 @@ function Library:SetWatermarkActivityVisible(visible)
 	end
 end
 
+function Library:_stop_island_glow()
+	const activity = self.WatermarkActivity
+	if activity.halo_tween then
+		activity.halo_tween:Cancel()
+		activity.halo_tween = nil
+	end
+	if activity.halo then
+		activity.halo.Enabled = false
+		SetVisual(activity.halo, "Transparency", 1)
+	end
+	if activity.halo_sweep then
+		activity.halo_sweep:Cancel()
+		activity.halo_sweep = nil
+	end
+end
+
 function Library:FinishWatermarkActivity(instant)
 	local activity = self.WatermarkActivity
 	if not activity then
@@ -17020,6 +17068,9 @@ function Library:FinishWatermarkActivity(instant)
 	activity.Slider = nil
 	activity.RefreshSlider = nil
 	activity.Returning = true
+	if instant or activity.ongoing then
+		self:_stop_island_glow()
+	end
 	activity.ongoing = false
 	activity.pending_toggle = nil
 	local idleWidth = self.WatermarkLastWidth
@@ -17305,6 +17356,40 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			end
 		elseif not sliderEdit then
 			activity.Pulse("Accent", phase and 1 or 0)
+		end
+		const halo = activity.halo
+		if halo and not animate and activity.halo_sweep then
+			self:_stop_island_glow()
+		elseif halo and animate and not sliderEdit then
+			if activity.halo_tween then
+				activity.halo_tween:Cancel()
+			end
+			const gradient = activity.halo_gradient
+			if activity.halo_sweep then
+				activity.halo_sweep:Cancel()
+			end
+			if not halo.Enabled then
+				gradient.Rotation = -110
+			end
+			self:Tag(halo, { Color = enabled and not phase and "Highlight" or "Accent" })
+			halo.Enabled = true
+			activity.halo_sweep = Tween(gradient, { Rotation = gradient.Rotation + 360 }, TweenInfo.new(0.60, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, ongoing and -1 or 0))
+			const peak = Tween(halo, { Transparency = ongoing and 0.30 or enabled and 0.16 or 0.32 }, islandMotionInfo(0.09, islandFadeEase))
+			activity.halo_tween = peak
+			peak.Completed:Once(function(playback)
+				if ongoing or playback ~= Enum.PlaybackState.Completed or activity.halo_tween ~= peak or not halo.Parent then
+					return
+				end
+				const fade = Tween(halo, { Transparency = 1 }, islandMotionInfo(0.51, islandFadeEase))
+				activity.halo_tween = fade
+				fade.Completed:Once(function(status)
+					if status == Enum.PlaybackState.Completed and activity.halo_tween == fade and halo.Parent then
+						activity.halo_tween = nil
+						activity.halo_sweep = nil
+						halo.Enabled = false
+					end
+				end)
+			end)
 		end
 		if not continued then
 			Fade(activity.Frame, true, TweenInfo.new(0), nil, true)
