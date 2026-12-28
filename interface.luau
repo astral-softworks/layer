@@ -4433,7 +4433,7 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		const cap = Vector2.new(diameter, diameter) * (64 / 56)
 		const first = position + Vector2.new(radius, radius)
 		const last = Vector2.new(position.X + size.X - radius, first.Y)
-		-- The three pieces meet on whole pixels without overlapping, or their soft edges would darken twice.
+		-- The caps end on whole pixels.
 		local left, right = math.round(first.X), math.round(last.X)
 		if right <= left then
 			left = math.round((first.X + last.X) / 2)
@@ -4441,14 +4441,12 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		end
 		place_subpixel(images[1], origin, first, cap, cell, nil, nil, left)
 		place_subpixel(images[2], origin, last, cap, cell, nil, right)
+		-- The middle tucks a pixel under each cap, so rounding in the engine cannot open a line between them.
 		const middle = images[3]
-		middle.Visible = right > left
-		if middle.Visible then
-			middle.Position = UDim2.fromScale((left - origin.X) / bounds.X, images[1].Position.Y.Scale)
-			middle.Size = UDim2.fromScale((right - left) / bounds.X, images[1].Size.Y.Scale)
-			middle.ImageRectOffset = Vector2.new(cell / 2 - 1, images[1].ImageRectOffset.Y)
-			middle.ImageRectSize = Vector2.new(2, images[1].ImageRectSize.Y)
-		end
+		middle.Position = UDim2.fromScale((left - 1 - origin.X) / bounds.X, images[1].Position.Y.Scale)
+		middle.Size = UDim2.fromScale((right - left + 2) / bounds.X, images[1].Size.Y.Scale)
+		middle.ImageRectOffset = Vector2.new(cell / 2 - 1, images[1].ImageRectOffset.Y)
+		middle.ImageRectSize = Vector2.new(2, images[1].ImageRectSize.Y)
 	end
 	if handle then
 		strip = Library:_page_offset(frame, paint)
@@ -10917,38 +10915,27 @@ function Window:build_pill_tabs(shell, grip)
 	self.TabBar = tabs
 	const tab_gap = 4
 	List(tabs, tab_gap, Enum.FillDirection.Horizontal)
-	const native = game:GetService("TweenService")
-	const follow = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	const actions = self.Footer and self.Footer:FindFirstChildOfClass("UIListLayout")
 	local left_motion, right_motion, pan, resize
+	const wide_pad, small_pad = 24, 20
 	local last_width, last_left, last_right
-	local compact, view, small, full = false, 0, 0, 0
+	local compact, view, full = false, 0, 0
 
-	const function glide(object, goal, resizing)
-		if resizing then
-			const tween = native:Create(object, follow, goal)
-			tween:Play()
-			return tween
-		end
+	const function glide(object, goal)
 		return SpringTween(object, goal, 0.3, 1, 620)
 	end
 
-	function self:move_tab_pill(button, animate, resizing)
+	function self:move_tab_pill(button, animate)
 		const moving = animate and marker.Visible and AnimationInfo("Tab").Time > 0
-		const active = self.ActiveTab
-		const content = compact and (small + (active and active.pill_text or 0)) or full
 		const count = #self.Tabs
-		const limit = compact and 18 + 12 * view / math.max(1, full + 20 * count) or 30
-		const spacing = math.clamp((view - content) / math.max(1, count), 12, limit)
+		const spacing = compact and small_pad or wide_pad
 		const basis = math.max(1, full + 30 * count)
 		track.Size = UDim2.fromOffset(basis, 36)
-		local x, left, width, used = 0, 0, 0, 0
+		local x, left, width = 0, 0, 0
 		for index, tab in self.Tabs do
 			const selected = tab.Button == button
 			const inner = tab.pill_min + ((selected or not compact) and tab.pill_text or 0)
-			const edge = math.round(index * spacing)
-			const w = inner + edge - used
-			used = edge
+			const w = inner + spacing
 			if selected then
 				left, width = x, w
 			end
@@ -10970,9 +10957,9 @@ function Window:build_pill_tabs(shell, grip)
 				tab.row_motion = nil
 			end
 			if moving then
-				tab.pill_motion = glide(tab.Button, { Size = size }, resizing)
+				tab.pill_motion = glide(tab.Button, { Size = size })
 				if tab.pill_row.Size ~= row_size then
-					tab.row_motion = glide(tab.pill_row, { Size = row_size }, resizing)
+					tab.row_motion = glide(tab.pill_row, { Size = row_size })
 				end
 			else
 				tab.Button.Size = size
@@ -10994,7 +10981,7 @@ function Window:build_pill_tabs(shell, grip)
 				resize = nil
 			end
 			if moving and dock.Size ~= bounds then
-				resize = glide(dock, { Size = bounds }, resizing)
+				resize = glide(dock, { Size = bounds })
 			else
 				dock.Size = bounds
 			end
@@ -11016,9 +11003,6 @@ function Window:build_pill_tabs(shell, grip)
 			if not moving then
 				left_edge.Value, right_edge.Value = from, to
 				place_marker()
-			elseif resizing then
-				left_motion = glide(left_edge, { Value = from }, true)
-				right_motion = glide(right_edge, { Value = to }, true)
 			else
 				const function move_edge(edge, value, leads)
 					return SpringTween(edge, { Value = value }, leads and 0.34 or 0.3, leads and 0.82 or 1, leads and 900 or 620)
@@ -11039,14 +11023,14 @@ function Window:build_pill_tabs(shell, grip)
 		const target = math.clamp(current, first * scale, last * scale)
 		if target ~= current then
 			if moving then
-				pan = glide(scroll, { CanvasPosition = Vector2.new(target, 0) }, resizing)
+				pan = glide(scroll, { CanvasPosition = Vector2.new(target, 0) })
 			else
 				scroll.CanvasPosition = Vector2.new(target, 0)
 			end
 		end
 	end
 
-	local last_scale
+	local last_scale, last_fit
 	const function layout()
 		const scale = math.max(self.Scale.Scale, 0.05)
 		-- Rendered sizes lag behind a scale change, which would briefly collapse the labels.
@@ -11079,17 +11063,21 @@ function Window:build_pill_tabs(shell, grip)
 		view = math.max(0, frame_width - left - right - 38)
 
 		const count = #self.Tabs
-		full, small = -tab_gap, -tab_gap
+		full = -tab_gap
 		for _, tab in self.Tabs do
 			const base = tab.Icon and tab.Icon.Size.X.Offset or tab.text_width
 			const text = tab.Icon and tab.text_width + 7 or 0
 			tab.pill_min = base
 			tab.pill_text = text
 			full += base + text + tab_gap
-			small += base + tab_gap
 		end
-		compact = full + 14 * count > view
-		self:move_tab_pill(self.ActiveTab and self.ActiveTab.Button, self.Visible and dock.Visible and not rescaled, true)
+		compact = full + wide_pad * count > view
+		-- The tabs keep their size while the window resizes, and snap when what fits changes.
+		const fit = `{view} {full} {count}`
+		if rescaled or last_fit ~= fit then
+			last_fit = fit
+			self:move_tab_pill(self.ActiveTab and self.ActiveTab.Button, false)
+		end
 	end
 	self.layout_pill = layout
 	if actions then
