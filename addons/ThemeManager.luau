@@ -120,6 +120,7 @@ return function(Library)
 	end
 
 	function ThemeManager:Apply(name)
+		self.Library:finish_theme_fade()
 		name = self.Aliases[name] or name
 		local preset = self.Presets[name]
 		if not preset then return false end
@@ -175,6 +176,7 @@ return function(Library)
 	end
 
 	function ThemeManager:Save()
+		self.Library:finish_theme_fade()
 		local alphas = self.Library.ThemeAlpha or {}
 		local colors = {}
 		for _, entry in self.Keys do
@@ -246,6 +248,7 @@ return function(Library)
 
 		local function restoreSnapshot()
 			if not snapshot then return end
+			self.Library:finish_theme_fade()
 			for key, color in snapshot do
 				Theme[key] = color
 				alphas[key] = snapshotAlphas[key]
@@ -300,7 +303,9 @@ return function(Library)
 				return self.Current
 			end,
 			Callback = function(name)
-				presetBox:Set(name)
+				self.Library:fade_theme(function()
+					presetBox:Set(name)
+				end)
 			end,
 		})
 

@@ -605,7 +605,7 @@ function Library:LoadAddon(name)
 		local fetched, source = pcall(function()
 			local url = self.BaseUrl .. path
 			if name == "ThemeManager" then
-			url ..= "?revision=preset-grid-motion"
+			url ..= "?revision=theme-fade"
 		elseif name == "Icons" then
 				url ..= "?revision=keybind-command-line"
 			elseif name == "SaveManager" then
@@ -639,6 +639,7 @@ function Library:SetColor(key, color, alpha, deferRepaint)
 	if typeof(color) ~= "Color3" or Theme[key] == nil then
 		return false
 	end
+	self:finish_theme_fade()
 	Theme[key] = color
 	if alpha ~= nil then
 		ThemeAlpha[key] = math.clamp(alpha, 0, 1)
@@ -647,6 +648,62 @@ function Library:SetColor(key, color, alpha, deferRepaint)
 		self:Repaint()
 	end
 	return true
+end
+
+local function theme_colors()
+	const colors = {}
+	for key, value in Theme do
+		if typeof(value) == "Color3" then
+			colors[key] = value
+		end
+	end
+	return colors
+end
+
+local function set_theme_colors(colors)
+	for key, color in colors do
+		Theme[key] = color
+	end
+end
+
+-- Jumps to the end of a running fade, so nothing reads or saves a half-mixed color.
+function Library:finish_theme_fade()
+	const fade = self.theme_fade
+	if not fade then
+		return
+	end
+	self.theme_fade = nil
+	fade.connection:Disconnect()
+	set_theme_colors(fade.goal)
+	self:Repaint()
+end
+
+-- Runs a theme change, then walks every color over from the old one to the new one.
+function Library:fade_theme(change)
+	self:finish_theme_fade()
+	const from = theme_colors()
+	change()
+	if self.Animations.Enabled == false or game:GetService("GuiService").ReducedMotionEnabled then
+		return
+	end
+	const fade = { goal = theme_colors() }
+	local elapsed = 0
+	self.theme_fade = fade
+	fade.connection = game:GetService("RunService").PreRender:Connect(function(dt)
+		elapsed += dt
+		const t = math.min(elapsed / 0.35, 1)
+		if t >= 1 then
+			self:finish_theme_fade()
+			return
+		end
+		const eased = t * t * (3 - 2 * t)
+		for key, color in fade.goal do
+			Theme[key] = from[key]:Lerp(color, eased)
+		end
+		self:Repaint()
+	end)
+	set_theme_colors(from)
+	self:Repaint()
 end
 
 function Library:Tag(instance, props)
@@ -4900,7 +4957,7 @@ function Elements:ThemeGrid(opts)
 	end
 
 	Library:OnRepaint(function()
-		paint(true)
+		paint(not Library.theme_fade)
 	end, grid)
 	paint()
 	const api = { Instance = grid, Refresh = paint }
@@ -14377,6 +14434,10 @@ local function ThemeColorError(a, b)
 end
 
 function Library:DetectThemePresetName()
+	-- Half-mixed colors match no preset, or the wrong one.
+	if self.theme_fade then
+		return self.CurrentThemeName
+	end
 	local manager = self.ThemeManager
 	if type(manager) ~= "table" or type(manager.Presets) ~= "table" then
 		return nil
@@ -14501,6 +14562,7 @@ function Library:ApplyThemeByName(name)
 end
 
 function Library:GetThemeConfigValue()
+	self:finish_theme_fade()
 	local colors = {}
 	for _, key in THEME_ORDER do
 		local color = Theme[key]
@@ -23470,6 +23532,9 @@ if type(Library.ThemeManager) == "table" then
 end
 
 Library:OnRepaint(function()
+	if Library.theme_fade then
+		return
+	end
 	local detected = Library:DetectThemePresetName()
 	if detected then
 		Library:SyncThemePresetControl(detected)
