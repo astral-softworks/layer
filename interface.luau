@@ -15333,15 +15333,15 @@ function Library:GetGameName()
 end
 
 local watermarkLogoAsset = "rbxassetid://77937935234555"
-local watermarkLogoSize, watermarkLogoGap, watermarkSidePadding = 16, 9, 14
+local watermarkLogoSize, watermarkLogoGap, watermarkSidePadding = 20, 9, 16
 local watermarkBrandInset = watermarkLogoSize + watermarkLogoGap
 local watermarkContentInset = watermarkSidePadding + watermarkBrandInset
 local watermarkHeight, watermarkBubbleGap = 40, 8
-local watermarkStatsHeight, watermarkMeterHeight, watermarkSliderHeight = 40, 48, 54
+local watermarkStatsHeight, watermarkMeterHeight, watermarkSliderHeight = 40, 48, 56
 const watermark_idle_height = 40
 const watermark_alert_height = 44
 local watermarkIdlePadding = 11
-local watermarkStatePadding = (watermark_alert_height - switch_height) / 2
+const watermark_switch_space = switch_width + 14
 const watermark_loader_width = 44
 local watermarkMinWidth = watermarkBrandInset + 2 * watermarkIdlePadding
 
@@ -16639,9 +16639,9 @@ function Library:CreateWatermark(opts)
 	self:Tag(amount, { TextColor3 = "TextBright" })
 
 	const meter = New("Frame", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 0, 1, -7),
-		Size = UDim2.new(1, 0, 0, 16),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0.5, 10),
+		Size = UDim2.new(1, -watermark_switch_space, 0, 16),
 		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = message,
@@ -17189,16 +17189,17 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		end
 		local hasMeter = not has_toggle and amountText ~= nil
 		const has_amount = amountText ~= nil
-		local rightInset = (phase or hasMeter) and watermarkSidePadding + 2 or watermarkStatePadding
+		const height = hasMeter and watermarkSliderHeight or (has_toggle and has_amount) and watermarkMeterHeight or watermark_alert_height
+		local rightInset = phase and watermarkSidePadding + 2 or (height - switch_height) / 2
 		local amountWidth = 0
 		if has_amount then
 			const amount_size = Theme.TextSize - (has_toggle and 2 or 1)
 			local measured = estimate_text_width(amountText, amount_size)
 			amountWidth = math.clamp(math.ceil(measured) + 2, 24, phase and 420 or has_toggle and 300 or 140)
 		end
-		local trailingWidth = phase and watermark_loader_width + 14 or hasMeter and amountWidth + 12 or switch_width + 14
+		local trailingWidth = phase and watermark_loader_width + 14 or hasMeter and amountWidth + 12 + watermark_switch_space or watermark_switch_space
 		const text_width = has_toggle and math.max(labelWidth, amountWidth) or labelWidth
-		local minimum = hasMeter and 160 or 138
+		local minimum = hasMeter and 216 or 138
 		local width = math.clamp(text_width + activity.MessageInset + rightInset + trailingWidth + 2, minimum, 480)
 		return {
 			Amount = amountText,
@@ -17210,8 +17211,8 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			AmountWidth = amountWidth,
 			TrailingWidth = trailingWidth,
 			Width = math.min(math.max(width, self.WatermarkLastWidth), getWatermarkMaxWidth(self)),
-			Height = hasMeter and watermarkSliderHeight or (has_toggle and has_amount) and watermarkMeterHeight or watermark_alert_height,
-			Offset = hasMeter and -9 or 0,
+			Height = height,
+			Offset = hasMeter and -10 or 0,
 		}
 	end
 
@@ -17279,7 +17280,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 					activity.Amount.TextXAlignment = Enum.TextXAlignment.Left
 				else
 					activity.Amount.AnchorPoint = Vector2.new(1, 0.5)
-					activity.Amount.Position = UDim2.new(1, 0, 0.5, layout.Offset)
+					activity.Amount.Position = UDim2.new(1, layout.HasMeter and -watermark_switch_space or 0, 0.5, layout.Offset)
 					activity.Amount.Size = UDim2.fromOffset(layout.AmountWidth, 20)
 					activity.Amount.TextXAlignment = Enum.TextXAlignment.Right
 				end
@@ -17300,7 +17301,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			else
 				activity.MeterReader, activity.MeterTitle, activity.MeterRatio = nil, nil, nil
 			end
-			activity.State.Visible = not phase and not layout.HasMeter
+			activity.State.Visible = not phase
 			activity.Amount.Visible = layout.has_amount
 			activity.Meter.Visible = layout.HasMeter
 			activity.Loader.Visible = ongoing
@@ -17326,7 +17327,13 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		const function paint_name(on, info)
 			TweenTheme(activity.Name, "TextColor3", on and "Accent" or "TextBright", info)
 		end
-		if activity.State.Visible then
+		if phase then
+			paint_name(false, sameTitle and EASE_FAST or TweenInfo.new(0))
+			activity.Pulse("Highlight", 1)
+		elseif sliderEdit then
+			activity.Switch.Paint(enabled, TweenInfo.new(0))
+			paint_name(enabled, TweenInfo.new(0))
+		else
 			const switch = activity.Switch
 			const function flip()
 				if isCurrent() then
@@ -17337,7 +17344,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 					activity.Pulse(enabled and "Highlight" or "TextDim", 1)
 				end
 			end
-			if not animate or stateOnly then
+			if not animate or stateOnly or sameMeter then
 				flip()
 			else
 				-- The switch shows its old side first, then flips once the island has opened.
@@ -17345,11 +17352,6 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 				paint_name(not enabled, TweenInfo.new(0))
 				switch.Press(true)
 				task.delay(0.12, flip)
-			end
-		else
-			paint_name(enabled and not phase, sameTitle and EASE_FAST or TweenInfo.new(0))
-			if not sliderEdit then
-				activity.Pulse((phase or enabled) and "Highlight" or "TextDim", phase and 1 or 0)
 			end
 		end
 		const halo = activity.halo
