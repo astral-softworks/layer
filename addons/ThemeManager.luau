@@ -268,6 +268,11 @@ return function(Library)
 				end
 				syncPickers()
 				modal.Scroller.CanvasPosition = Vector2.zero
+				if view == "presets" then
+					grid:Play()
+				else
+					self.Library:slide_in(colorRows)
+				end
 			end,
 		})
 
@@ -365,13 +370,17 @@ return function(Library)
 		end
 
 		window:IconAction("paintbrush", function()
-			if not modal.Open then
+			const opening = not modal.Open
+			if opening then
 				takeSnapshot()
 				syncPickers()
 				presetBox:Set(self.Current, true)
 				grid.Refresh()
 			end
 			modal:Toggle()
+			if opening and grid.Instance.Visible then
+				grid:Play()
+			end
 		end)
 
 		self.Modal = modal

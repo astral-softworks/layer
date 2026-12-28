@@ -605,7 +605,7 @@ function Library:LoadAddon(name)
 		local fetched, source = pcall(function()
 			local url = self.BaseUrl .. path
 			if name == "ThemeManager" then
-			url ..= "?revision=preset-grid"
+			url ..= "?revision=preset-grid-motion"
 		elseif name == "Icons" then
 				url ..= "?revision=keybind-command-line"
 			elseif name == "SaveManager" then
@@ -4683,6 +4683,46 @@ local function MakeButton(parent, opts, size, order)
 	return btn, state, text
 end
 
+-- Each object fades in while sliding home, one shortly after the other.
+function Library:cascade(objects, offset, homes)
+	if Library.Animations.Enabled == false then
+		return
+	end
+	offset = offset or UDim2.fromOffset(0, 14)
+	const move = TweenInfo.new(0.34, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	const show = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	for index, object in objects do
+		const home = homes and homes[object] or object.Position
+		Fade(object, false, TweenInfo.new(0))
+		object.Position = home + offset
+		task.delay((index - 1) * 0.022, function()
+			if object.Parent then
+				Fade(object, true, show)
+				Tween(object, { Position = home }, move)
+			end
+		end)
+	end
+end
+
+-- Rows in a list cannot move, so their contents slide in instead.
+function Library:slide_in(rows)
+	const homes = self.slide_homes or setmetatable({}, { __mode = "k" })
+	self.slide_homes = homes
+	const parts = {}
+	for index, row in rows do
+		if index > 10 then
+			break
+		end
+		for _, child in row:GetChildren() do
+			if child:IsA("GuiObject") then
+				homes[child] = homes[child] or child.Position
+				parts[#parts + 1] = child
+			end
+		end
+	end
+	self:cascade(parts, UDim2.fromOffset(16, 0), homes)
+end
+
 -- A pill switch between two or more views.
 function Elements:Segmented(opts)
 	opts = opts or {}
@@ -4716,7 +4756,12 @@ function Elements:Segmented(opts)
 		end
 		const ink = Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5)
 		for name, label in labels do
-			label.TextColor3 = name == selected and ink or Theme.Text
+			const color = name == selected and ink or Theme.Text
+			if animate then
+				Tween(label, { TextColor3 = color }, EASE_FAST)
+			else
+				label.TextColor3 = color
+			end
 		end
 	end
 
@@ -4761,15 +4806,22 @@ function Elements:ThemeGrid(opts)
 		BackgroundTransparency = 1,
 		Parent = self.Container,
 	})
-	const rings = {}
+	const rings, tiles, homes = {}, {}, {}
 
-	const function paint()
+	const function paint(animate)
 		const current = opts.Current()
 		for name, ring in rings do
 			const chosen = name == current
-			ring.Color = chosen and Theme.Highlight or Theme.TextDim
-			ring.Thickness = chosen and 2 or 1
-			ring.Transparency = chosen and 0 or 0.75
+			const goal = {
+				Color = chosen and Theme.Highlight or Theme.TextDim,
+				Thickness = chosen and 2 or 1,
+				Transparency = chosen and 0 or 0.75,
+			}
+			if animate then
+				Tween(ring, goal, EASE)
+			else
+				ring.Color, ring.Thickness, ring.Transparency = goal.Color, goal.Thickness, goal.Transparency
+			end
 		end
 	end
 
@@ -4787,6 +4839,11 @@ function Elements:ThemeGrid(opts)
 			Parent = grid,
 		})
 		Corner(tile, 16)
+		homes[tile] = tile.Position
+		-- Only the tiles that can be on screen take part in the entrance.
+		if index <= columns * 5 then
+			tiles[#tiles + 1] = tile
+		end
 		rings[name] = New("UIStroke", {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Parent = tile,
@@ -4826,9 +4883,15 @@ function Elements:ThemeGrid(opts)
 		end))
 	end
 
-	Library:OnRepaint(paint, grid)
+	Library:OnRepaint(function()
+		paint(true)
+	end, grid)
 	paint()
-	return { Instance = grid, Refresh = paint }
+	const api = { Instance = grid, Refresh = paint }
+	function api:Play()
+		Library:cascade(tiles, nil, homes)
+	end
+	return api
 end
 
 function Elements:Button(opts)
@@ -22032,12 +22095,18 @@ function Library:ServerBrowser(opts)
 	const rows = {}
 
 	local function addRow(server, index)
-		local row = New("Frame", {
+		-- The list owns the holder, so the card inside is free to move.
+		local holder = New("Frame", {
 			Size = UDim2.new(1, 0, 0, 58),
-			BackgroundColor3 = Theme.Section,
-			BorderSizePixel = 0,
+			BackgroundTransparency = 1,
 			LayoutOrder = index,
 			Parent = list,
+		})
+		local row = New("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Theme.Section,
+			BorderSizePixel = 0,
+			Parent = holder,
 			ThemeTag = { BackgroundColor3 = "Section" },
 		})
 		Corner(row, 18)
@@ -22095,19 +22164,31 @@ function Library:ServerBrowser(opts)
 			arrow.Position = UDim2.fromScale(0.5, 0.5)
 		end
 
-		const entry = { frame = row, players = players, meta = meta, server = server, fill = fill }
+		const entry = { frame = holder, card = row, players = players, meta = meta, server = server, fill = fill, full = 0 }
 		local best, hovered = false, false
 		-- The best server gets the solid button. The rest stay quiet until hovered.
-		const function paint()
+		const function paint(animate)
 			const solid = best or hovered
 			const ink = Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5)
-			joinFrame.BackgroundColor3 = solid and Theme.Highlight or Theme.Field
-			joinFrame.Size = UDim2.fromOffset(best and 64 or 36, 36)
+			const fill_color = solid and Theme.Highlight or Theme.Field
+			const text_color = solid and ink or Theme.TextBright
+			const size = UDim2.fromOffset(best and 64 or (hovered and 46 or 36), 36)
 			word.Visible = best or arrow == nil
-			word.TextColor3 = solid and ink or Theme.TextBright
 			if arrow then
 				arrow.Visible = not best
-				arrow.ImageColor3 = solid and ink or Theme.TextBright
+			end
+			if animate then
+				Tween(joinFrame, { BackgroundColor3 = fill_color }, EASE_FAST)
+				Tween(word, { TextColor3 = text_color }, EASE_FAST)
+				SpringTween(joinFrame, { Size = size }, 0.34, 0.68, 620)
+				if arrow then
+					Tween(arrow, { ImageColor3 = text_color }, EASE_FAST)
+				end
+			else
+				joinFrame.BackgroundColor3, joinFrame.Size, word.TextColor3 = fill_color, size, text_color
+				if arrow then
+					arrow.ImageColor3 = text_color
+				end
 			end
 		end
 		function entry.set_best(value)
@@ -22116,16 +22197,18 @@ function Library:ServerBrowser(opts)
 				paint()
 			end
 		end
-		Library:OnRepaint(paint, row)
+		Library:OnRepaint(function()
+			paint()
+		end, row)
 		paint()
 
 		Track(joinBtn.MouseEnter:Connect(function()
 			hovered = true
-			paint()
+			paint(true)
 		end))
 		Track(joinBtn.MouseLeave:Connect(function()
 			hovered = false
-			paint()
+			paint(true)
 		end))
 		Track(joinBtn.InputBegan:Connect(Ripple(joinFrame, "TextBright")))
 		Track(joinBtn.Activated:Connect(function()
@@ -22148,12 +22231,56 @@ function Library:ServerBrowser(opts)
 		return entry
 	end
 
+	-- The first screenful slides in and its bars fill up.
+	local function play()
+		const entries = {}
+		for _, entry in rows do
+			if entry.frame.LayoutOrder <= 7 then
+				entries[#entries + 1] = entry
+			end
+		end
+		table.sort(entries, function(a, b)
+			return a.frame.LayoutOrder < b.frame.LayoutOrder
+		end)
+		const cards, homes = {}, {}
+		for index, entry in entries do
+			cards[index] = entry.card
+			homes[entry.card] = UDim2.new()
+			if Library.Animations.Enabled ~= false then
+				entry.fill.Size = UDim2.fromScale(0, 1)
+				task.delay(0.08 + index * 0.022, function()
+					if entry.fill.Parent then
+						SpringTween(entry.fill, { Size = UDim2.fromScale(entry.full, 1) }, 0.5, 0.85, 240)
+					end
+				end)
+			end
+		end
+		Library:cascade(cards, nil, homes)
+	end
+
+	local spin
+	local function set_spinning(state)
+		if not refreshIcon or Library.Animations.Enabled == false then
+			return
+		end
+		if spin then
+			spin:Cancel()
+			spin = nil
+		end
+		refreshIcon.Rotation = 0
+		if state then
+			spin = TweenService:Create(refreshIcon, TweenInfo.new(0.8, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 })
+			spin:Play()
+		end
+	end
+
 	local function refresh()
 		if loading then
 			return
 		end
 		loading = true
 		statusLabel.Text = "loading..."
+		set_spinning(true)
 
 		task.spawn(function()
 			local ok, result = pcall(function()
@@ -22166,6 +22293,7 @@ function Library:ServerBrowser(opts)
 			end
 			if not ok or type(result) ~= "table" or type(result.data) ~= "table" then
 				statusLabel.Text = "request failed"
+				set_spinning(false)
 				loading = false
 				return
 			end
@@ -22203,6 +22331,7 @@ function Library:ServerBrowser(opts)
 				entry.players.Text = string.format("%d / %d players", srv.playing or 0, srv.maxPlayers or 0)
 				entry.meta.Text = string.format("%d ms  -  %d fps", math.floor(ping), math.floor(srv.fps or 0))
 				const full = math.clamp((srv.playing or 0) / math.max(1, srv.maxPlayers or 0), 0, 1)
+				entry.full = full
 				entry.fill.Size = UDim2.fromScale(full, 1)
 				entry.fill.Visible = full > 0
 				entry.set_best(shown == 1)
@@ -22223,7 +22352,11 @@ function Library:ServerBrowser(opts)
 				local height = math.clamp(headerHeight + contentHeight + 2 * panelInset, 180, 420)
 				main.Size = UDim2.fromOffset(main.Size.X.Offset, height)
 			end
+			set_spinning(false)
 			loading = false
+			if api.Open then
+				play()
+			end
 		end)
 	end
 
@@ -22385,6 +22518,8 @@ function Library:ServerBrowser(opts)
 
 		if self.Open and not next(rows) then
 			refresh()
+		elseif state then
+			play()
 		end
 
 		return self
