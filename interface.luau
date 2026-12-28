@@ -6099,43 +6099,34 @@ function Elements:Toggle(opts)
 		local showGearSlider = opts.gear_to_island == true or opts.geartoisland == true or opts.GearToIsland == true
 		local preferredSlider = opts.GearIslandSlider
 		const preferred_toggle = opts.gear_island_toggle or opts.GearIslandToggle
-		local toggle_rank = 0
-		panel.register_toggle = function(read_toggle, toggle_flag, toggle_text, primary)
-			if not showGearSlider or preferredSlider ~= nil then
-				return
+		local toggle_rank, slider_rank = 0, 0
+		-- An option marked with Island = true wins over every setting on the toggle itself.
+		const function island_rank(item, item_flag, preferred, other)
+			if item.Island == true then
+				return 3
 			end
-			local rank
-			if preferred_toggle == nil then
-				rank = primary and 2 or 1
-			elseif preferred_toggle == toggle_flag then
-				rank = 2
-			elseif preferred_toggle == toggle_text then
-				rank = 1
-			else
-				return
+			if not showGearSlider or other ~= nil then
+				return 0
 			end
+			if preferred == nil then
+				return item.IslandPrimary == true and 2 or 1
+			end
+			return preferred == item_flag and 2 or preferred == item.Text and 1 or 0
+		end
+		panel.register_toggle = function(read_toggle, toggle_flag, item)
+			const rank = island_rank(item, toggle_flag, preferred_toggle, preferredSlider)
 			if rank > toggle_rank then
 				toggle_rank = rank
 				read_gear_toggle = read_toggle
+				if rank == 3 and slider_rank < 3 then
+					readGearSlider = nil
+				end
 			end
 		end
-		local selectedRank = 0
-		panel.RegisterSlider = function(readSlider, sliderFlag, sliderText, primary)
-			if not showGearSlider or preferred_toggle ~= nil then
-				return
-			end
-			local rank
-			if preferredSlider == nil then
-				rank = primary and 2 or 1
-			elseif preferredSlider == sliderFlag then
-				rank = 2
-			elseif preferredSlider == sliderText then
-				rank = 1
-			else
-				return
-			end
-			if rank > selectedRank then
-				selectedRank = rank
+		panel.RegisterSlider = function(readSlider, sliderFlag, item)
+			const rank = island_rank(item, sliderFlag, preferredSlider, preferred_toggle)
+			if rank > slider_rank and (rank == 3 or toggle_rank < 3) then
+				slider_rank = rank
 				readGearSlider = readSlider
 			end
 		end
@@ -6454,7 +6445,7 @@ function Elements:Toggle(opts)
 	if register_toggle then
 		register_toggle(function()
 			return state, opts.Text
-		end, flag, opts.Text, opts.IslandPrimary == true)
+		end, flag, opts)
 	end
 
 	if flag then
@@ -7626,7 +7617,7 @@ function Elements:Slider(opts)
 			local ratio = max > min and (value - min) / (max - min) or 0
 			return format(value), math.clamp(ratio, 0, 1)
 		end
-		registerSlider(readWatermarkSlider, flag, opts.Text, opts.IslandPrimary == true)
+		registerSlider(readWatermarkSlider, flag, opts)
 	end
 
 	knob.Size = knob_size(false)
