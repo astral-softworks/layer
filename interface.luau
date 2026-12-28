@@ -4723,6 +4723,30 @@ function Library:slide_in(rows)
 	self:cascade(parts, UDim2.fromOffset(16, 0), homes)
 end
 
+-- Shows the subpixel copy while a shape springs, then hands back to the normal frame.
+local function settle_native(face, moving, duration, damping, stiffness)
+	local ticket = 0
+	return function(from, goal, rest)
+		ticket += 1
+		const mine = ticket
+		if not moving.Visible then
+			for property, value in from do
+				moving[property] = value
+			end
+			moving.Visible, face.Visible = true, false
+		end
+		SpringTween(moving, goal, duration, damping, stiffness, function()
+			if mine ~= ticket or not face.Parent then
+				return
+			end
+			for property, value in rest do
+				face[property] = value
+			end
+			face.Visible, moving.Visible = true, false
+		end)
+	end
+end
+
 -- A pill switch between two or more views.
 function Elements:Segmented(opts)
 	opts = opts or {}
@@ -4743,7 +4767,17 @@ function Elements:Segmented(opts)
 		ThemeTag = { BackgroundColor3 = "Highlight" },
 	})
 	Corner(marker, 15)
-	subpixel_capsule(marker, false, row)
+	const moving = New("Frame", {
+		Size = marker.Size,
+		BackgroundColor3 = Theme.Highlight,
+		BorderSizePixel = 0,
+		Visible = false,
+		Parent = row,
+		ThemeTag = { BackgroundColor3 = "Highlight" },
+	})
+	Corner(moving, 15)
+	subpixel_capsule(moving, false, row)
+	const slide = settle_native(marker, moving, 0.3, 0.82, 620)
 	const labels = {}
 	local selected = opts.Default or options[1]
 
@@ -4751,7 +4785,7 @@ function Elements:Segmented(opts)
 		const index = table.find(options, selected)
 		const goal = UDim2.new((index - 1) / #options, 3, 0, 3)
 		if animate and AnimationInfo("Tab").Time > 0 then
-			SpringTween(marker, { Position = goal }, 0.3, 0.82, 620)
+			slide({ Position = marker.Position }, { Position = goal }, { Position = goal })
 		else
 			marker.Position = goal
 		end
@@ -22141,8 +22175,9 @@ function Library:ServerBrowser(opts)
 		})
 		Corner(fill, 3)
 
-		-- The pill is drawn separately from the button, so it can grow by fractions while the word stays put.
-		const pill = New("Frame", {
+		-- A normal frame has the cleanest edges at rest. The subpixel copy only stands in while the width moves.
+		const face = New("Frame", {
+			Size = UDim2.fromOffset(64, 36),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(1, -44, 0.5, 0),
 			BackgroundColor3 = Theme.Field,
@@ -22150,18 +22185,19 @@ function Library:ServerBrowser(opts)
 			Parent = row,
 			ThemeTag = { BackgroundColor3 = false },
 		})
-		Corner(pill, 18)
-		subpixel_capsule(pill)
-		const width = New("NumberValue", { Value = 64, Parent = pill })
-		const function size_pill()
-			const card = row.AbsoluteSize.X / GetFrameRenderScale(row)
-			if card > 0 then
-				pill.Size = UDim2.fromScale(width.Value / card, 36 / 58)
-			end
-		end
-		Track(width.Changed:Connect(size_pill))
-		Track(row:GetPropertyChangedSignal("AbsoluteSize"):Connect(size_pill))
-		size_pill()
+		Corner(face, 18)
+		const moving = New("Frame", {
+			AnchorPoint = face.AnchorPoint,
+			Position = face.Position,
+			BackgroundColor3 = Theme.Field,
+			BorderSizePixel = 0,
+			Visible = false,
+			Parent = row,
+			ThemeTag = { BackgroundColor3 = false },
+		})
+		Corner(moving, 18)
+		subpixel_capsule(moving)
+		const resize = settle_native(face, moving, 0.34, 0.68, 620)
 
 		local joinFrame = New("Frame", {
 			Size = UDim2.fromOffset(64, 36),
@@ -22192,11 +22228,20 @@ function Library:ServerBrowser(opts)
 			const fill_color = solid and Theme.Highlight or Theme.Field
 			const text_color = solid and Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5) or Theme.TextBright
 			if animate then
-				Tween(pill, { BackgroundColor3 = fill_color }, EASE_FAST)
+				Tween(face, { BackgroundColor3 = fill_color }, EASE_FAST)
+				Tween(moving, { BackgroundColor3 = fill_color }, EASE_FAST)
 				Tween(word, { TextColor3 = text_color }, EASE_FAST)
-				SpringTween(width, { Value = hovered and 72 or 64 }, 0.34, 0.68, 620)
+				const card = row.AbsoluteSize.X / GetFrameRenderScale(row)
+				const width = hovered and 72 or 64
+				if card > 0 then
+					resize(
+						{ Size = UDim2.fromScale(face.Size.X.Offset / card, 36 / 58) },
+						{ Size = UDim2.fromScale(width / card, 36 / 58) },
+						{ Size = UDim2.fromOffset(width, 36) }
+					)
+				end
 			else
-				pill.BackgroundColor3, word.TextColor3 = fill_color, text_color
+				face.BackgroundColor3, moving.BackgroundColor3, word.TextColor3 = fill_color, fill_color, text_color
 			end
 		end
 		function entry.set_best(value)
