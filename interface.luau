@@ -17221,7 +17221,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		local rightInset = phase and watermarkSidePadding + 2 or (height - switch_height) / 2
 		local amountWidth = 0
 		if has_amount then
-			const amount_size = Theme.TextSize - (has_toggle and 2 or 1)
+			const amount_size = Theme.TextSize - (has_toggle and 2 or 0)
 			local measured = estimate_text_width(amountText, amount_size)
 			amountWidth = math.clamp(math.ceil(measured) + 2, 24, phase and 420 or has_toggle and 300 or 140)
 		end
@@ -17229,6 +17229,13 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		const text_width = has_toggle and math.max(labelWidth, amountWidth) or labelWidth
 		local minimum = hasMeter and 200 or 138
 		local width = math.clamp(text_width + activity.MessageInset + rightInset + trailingWidth + 2, minimum, 480)
+		width = math.min(math.max(width, self.WatermarkLastWidth), getWatermarkMaxWidth(self))
+		-- Text only draws on whole pixels, so the left edge has to rest on one for the wave to line up with it.
+		const anchor = panel.AnchorPoint.X
+		const left = panel.AbsolutePosition.X + (panel.AbsoluteSize.X - width * GetFrameRenderScale(panel)) * anchor
+		if math.abs(left - math.round(left)) > 0.25 then
+			width += 1
+		end
 		return {
 			Amount = amountText,
 			Ratio = ratio,
@@ -17238,7 +17245,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			RightInset = rightInset,
 			AmountWidth = amountWidth,
 			TrailingWidth = trailingWidth,
-			Width = math.min(math.max(width, self.WatermarkLastWidth), getWatermarkMaxWidth(self)),
+			Width = width,
 			Height = height,
 			Offset = hasMeter and -8 or 0,
 		}
@@ -17309,10 +17316,11 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 				else
 					activity.Amount.AnchorPoint = Vector2.new(1, 0.5)
 					activity.Amount.Position = UDim2.new(1, layout.HasMeter and -watermark_switch_space or 0, 0.5, layout.Offset)
-					activity.Amount.Size = UDim2.fromOffset(layout.AmountWidth, 20)
+					-- The same size and box as the name, so Roblox puts both on the same baseline.
+					activity.Amount.Size = UDim2.fromOffset(layout.AmountWidth, layout.Height)
 					activity.Amount.TextXAlignment = Enum.TextXAlignment.Right
 				end
-				activity.Amount.TextSize = Theme.TextSize - (gear_on and 2 or 1)
+				activity.Amount.TextSize = Theme.TextSize - (gear_on and 2 or 0)
 				self:Tag(activity.Amount, { TextColor3 = gear_on and "TextDim" or "TextBright" })
 			end
 			if layout.HasMeter then
