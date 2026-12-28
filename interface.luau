@@ -4213,12 +4213,12 @@ function Elements:Paragraph(opts)
 	return api
 end
 
-local function place_subpixel(image, origin, center, size, cell, inset)
+local function place_subpixel(image, origin, center, size, cell, inset, from_x, to_x)
 	inset = inset or 0
 	const left = center - size * 0.5
-	const x = math.ceil(left.X)
+	const x = math.max(math.ceil(left.X), from_x or -math.huge)
 	const y = math.ceil(left.Y)
-	const width = math.max(math.floor(left.X + size.X) - x, 1)
+	const width = math.max(math.min(math.floor(left.X + size.X), to_x or math.huge) - x, 1)
 	const height = math.max(math.floor(left.Y + size.Y) - y, 1)
 	-- UDim2 offsets drop fractions, so scale keeps the image on whole pixels.
 	const parent = image.Parent.AbsoluteSize
@@ -4298,7 +4298,8 @@ local function watch_subpixel_origin(frame, strip, paint)
 end
 
 -- Roblox draws a normal frame on whole pixels. Passing it as the surface keeps the capsule centered in what is drawn.
-local function subpixel_capsule(frame, handle, surface)
+-- A flat capsule only moves sideways, so its top and bottom stay on whole pixels.
+local function subpixel_capsule(frame, handle, surface, flat)
 	local content = get_round_content(64)
 	if not content then
 		return
@@ -4323,10 +4324,13 @@ local function subpixel_capsule(frame, handle, surface)
 		const parent = frame.Parent
 		const scale = GetFrameRenderScale(parent, scales)
 		const bounds = parent.AbsoluteSize
-		const size = Vector2.new(
+		local size = Vector2.new(
 			bounds.X * frame.Size.X.Scale + frame.Size.X.Offset * scale,
 			bounds.Y * frame.Size.Y.Scale + frame.Size.Y.Offset * scale
 		)
+		if flat then
+			size = Vector2.new(size.X, math.round(size.Y))
+		end
 		const visible = frame.Visible and size.X > 0 and size.Y > 0
 		for _, image in images do
 			image.Visible = visible
@@ -4341,13 +4345,21 @@ local function subpixel_capsule(frame, handle, surface)
 			const bottom = top + surface.AbsoluteSize.Y
 			snap = (math.round(top) + math.round(bottom) - top - bottom) / 2
 		end
-		const position = origin + (offset or Library:_swipe_offset(strip)) + Vector2.new(
+		local position = origin + (offset or Library:_swipe_offset(strip)) + Vector2.new(
 			bounds.X * frame.Position.X.Scale + frame.Position.X.Offset * scale,
 			bounds.Y * frame.Position.Y.Scale + frame.Position.Y.Offset * scale + snap
 		) - Vector2.new(size.X * frame.AnchorPoint.X, size.Y * frame.AnchorPoint.Y)
+		if flat then
+			position = Vector2.new(position.X, math.round(position.Y))
+		end
 		const diameter = math.min(size.X, size.Y)
 		-- A texture much larger than the shape skips pixels when it is drawn, which leaves jagged edges.
-		const resolution = math.clamp(math.round(diameter * (64 / 56) * 1.5 / 16) * 16, 16, 128)
+		-- A flat capsule rests on whole pixels, where one texel per pixel is the cleanest.
+		const resolution = math.clamp(
+			flat and math.round(diameter * (64 / 56)) or math.round(diameter * (64 / 56) * 1.5 / 16) * 16,
+			16,
+			128
+		)
 		const texture = get_round_content(resolution)
 		if texture and content ~= texture then
 			cell = resolution
@@ -4364,11 +4376,14 @@ local function subpixel_capsule(frame, handle, surface)
 		const cap = Vector2.new(diameter, diameter) * (64 / 56)
 		const first = position + Vector2.new(radius, radius)
 		const last = Vector2.new(position.X + size.X - radius, first.Y)
-		place_subpixel(images[1], origin, first, cap, cell)
-		images[2].Visible = first ~= last
-		place_subpixel(images[2], origin, last, cap, cell)
-		const left = math.floor(first.X)
-		const right = math.ceil(last.X)
+		-- The three pieces meet on whole pixels without overlapping, or their soft edges would darken twice.
+		local left, right = math.round(first.X), math.round(last.X)
+		if right <= left then
+			left = math.round((first.X + last.X) / 2)
+			right = left
+		end
+		place_subpixel(images[1], origin, first, cap, cell, nil, nil, left)
+		place_subpixel(images[2], origin, last, cap, cell, nil, right)
 		const middle = images[3]
 		middle.Visible = right > left
 		if middle.Visible then
@@ -4723,30 +4738,6 @@ function Library:slide_in(rows)
 	self:cascade(parts, UDim2.fromOffset(16, 0), homes)
 end
 
--- Shows the subpixel copy while a shape springs, then hands back to the normal frame.
-local function settle_native(face, moving, duration, damping, stiffness)
-	local ticket = 0
-	return function(from, goal, rest)
-		ticket += 1
-		const mine = ticket
-		if not moving.Visible then
-			for property, value in from do
-				moving[property] = value
-			end
-			moving.Visible, face.Visible = true, false
-		end
-		SpringTween(moving, goal, duration, damping, stiffness, function()
-			if mine ~= ticket or not face.Parent then
-				return
-			end
-			for property, value in rest do
-				face[property] = value
-			end
-			face.Visible, moving.Visible = true, false
-		end)
-	end
-end
-
 -- A pill switch between two or more views.
 function Elements:Segmented(opts)
 	opts = opts or {}
@@ -4767,17 +4758,7 @@ function Elements:Segmented(opts)
 		ThemeTag = { BackgroundColor3 = "Highlight" },
 	})
 	Corner(marker, 15)
-	const moving = New("Frame", {
-		Size = marker.Size,
-		BackgroundColor3 = Theme.Highlight,
-		BorderSizePixel = 0,
-		Visible = false,
-		Parent = row,
-		ThemeTag = { BackgroundColor3 = "Highlight" },
-	})
-	Corner(moving, 15)
-	subpixel_capsule(moving, false, row)
-	const slide = settle_native(marker, moving, 0.3, 0.82, 620)
+	subpixel_capsule(marker, false, row, true)
 	const labels = {}
 	local selected = opts.Default or options[1]
 
@@ -4785,7 +4766,7 @@ function Elements:Segmented(opts)
 		const index = table.find(options, selected)
 		const goal = UDim2.new((index - 1) / #options, 3, 0, 3)
 		if animate and AnimationInfo("Tab").Time > 0 then
-			slide({ Position = marker.Position }, { Position = goal }, { Position = goal })
+			SpringTween(marker, { Position = goal }, 0.3, 0.82, 620)
 		else
 			marker.Position = goal
 		end
@@ -22175,9 +22156,8 @@ function Library:ServerBrowser(opts)
 		})
 		Corner(fill, 3)
 
-		-- A normal frame has the cleanest edges at rest. The subpixel copy only stands in while the width moves.
-		const face = New("Frame", {
-			Size = UDim2.fromOffset(64, 36),
+		-- The pill is drawn separately from the button, so it can grow by fractions while the word stays put.
+		const pill = New("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(1, -44, 0.5, 0),
 			BackgroundColor3 = Theme.Field,
@@ -22185,19 +22165,18 @@ function Library:ServerBrowser(opts)
 			Parent = row,
 			ThemeTag = { BackgroundColor3 = false },
 		})
-		Corner(face, 18)
-		const moving = New("Frame", {
-			AnchorPoint = face.AnchorPoint,
-			Position = face.Position,
-			BackgroundColor3 = Theme.Field,
-			BorderSizePixel = 0,
-			Visible = false,
-			Parent = row,
-			ThemeTag = { BackgroundColor3 = false },
-		})
-		Corner(moving, 18)
-		subpixel_capsule(moving)
-		const resize = settle_native(face, moving, 0.34, 0.68, 620)
+		Corner(pill, 18)
+		subpixel_capsule(pill, false, nil, true)
+		const width = New("NumberValue", { Value = 64, Parent = pill })
+		const function size_pill()
+			const card = row.AbsoluteSize.X / GetFrameRenderScale(row)
+			if card > 0 then
+				pill.Size = UDim2.fromScale(width.Value / card, 36 / 58)
+			end
+		end
+		Track(width.Changed:Connect(size_pill))
+		Track(row:GetPropertyChangedSignal("AbsoluteSize"):Connect(size_pill))
+		size_pill()
 
 		local joinFrame = New("Frame", {
 			Size = UDim2.fromOffset(64, 36),
@@ -22228,20 +22207,11 @@ function Library:ServerBrowser(opts)
 			const fill_color = solid and Theme.Highlight or Theme.Field
 			const text_color = solid and Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5) or Theme.TextBright
 			if animate then
-				Tween(face, { BackgroundColor3 = fill_color }, EASE_FAST)
-				Tween(moving, { BackgroundColor3 = fill_color }, EASE_FAST)
+				Tween(pill, { BackgroundColor3 = fill_color }, EASE_FAST)
 				Tween(word, { TextColor3 = text_color }, EASE_FAST)
-				const card = row.AbsoluteSize.X / GetFrameRenderScale(row)
-				const width = hovered and 72 or 64
-				if card > 0 then
-					resize(
-						{ Size = UDim2.fromScale(face.Size.X.Offset / card, 36 / 58) },
-						{ Size = UDim2.fromScale(width / card, 36 / 58) },
-						{ Size = UDim2.fromOffset(width, 36) }
-					)
-				end
+				SpringTween(width, { Value = hovered and 72 or 64 }, 0.34, 0.68, 620)
 			else
-				face.BackgroundColor3, moving.BackgroundColor3, word.TextColor3 = fill_color, fill_color, text_color
+				pill.BackgroundColor3, word.TextColor3 = fill_color, text_color
 			end
 		end
 		function entry.set_best(value)
