@@ -16967,6 +16967,7 @@ function Library:CreateWatermark(opts)
 		Loader = loader,
 		Done = done,
 		Fill = New("NumberValue", { Parent = meter }),
+		Wave = New("NumberValue", { Value = 1, Parent = meter }),
 		Energy = 0,
 		Phase = 0,
 		MessageInset = messageInset,
@@ -17031,8 +17032,11 @@ function Library:CreateWatermark(opts)
 				draw_wave(pixels, w, h, rest, to, thickness, Theme.Track, 0, 24, 0)
 			end
 			if ratio > 0 then
-				const amplitude = (1.4 + 1.4 * activity.Energy) * render_scale
-				draw_wave(pixels, w, h, from, tip, thickness, Theme[activity.MeterKey], amplitude, 24 * render_scale, activity.Phase)
+				-- Off is a flat line. The wiggle and the color grow back together when it turns on.
+				const wave = activity.Wave.Value
+				const amplitude = (1.4 + 1.4 * activity.Energy) * wave * render_scale
+				const color = Theme.TextDim:Lerp(Theme.Highlight, wave)
+				draw_wave(pixels, w, h, from, tip, thickness, color, amplitude, 24 * render_scale, activity.Phase)
 			end
 		end)
 		if not drawn then
@@ -17607,12 +17611,16 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		const function paint_name(on, info)
 			TweenTheme(activity.Name, "TextColor3", on and "Accent" or "TextBright", info)
 		end
+		const function paint_wave(on, duration)
+			Tween(activity.Wave, { Value = on and 1 or 0 }, islandMotionInfo(animate and duration or 0))
+		end
 		if phase then
 			paint_name(false, sameTitle and EASE_FAST or TweenInfo.new(0))
 			activity.Pulse("Highlight", 1)
 		elseif sliderEdit then
 			activity.Switch.Paint(enabled, TweenInfo.new(0))
 			paint_name(enabled, TweenInfo.new(0))
+			paint_wave(enabled, 0)
 		else
 			const switch = activity.Switch
 			const function flip()
@@ -17620,6 +17628,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 					const info = TweenInfo.new(animate and 0.28 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 					switch.Paint(enabled, info)
 					paint_name(enabled, info)
+					paint_wave(enabled, 0.45)
 					switch.Press(false)
 					activity.Pulse(enabled and "Highlight" or "TextDim", 1)
 				end
@@ -17630,6 +17639,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 				-- The switch shows its old side first, then flips once the island has opened.
 				switch.Paint(not enabled, TweenInfo.new(0))
 				paint_name(not enabled, TweenInfo.new(0))
+				paint_wave(not enabled, 0)
 				switch.Press(true)
 				task.delay(0.12, flip)
 			end
