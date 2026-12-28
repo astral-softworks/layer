@@ -4446,11 +4446,13 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		end
 		place_subpixel(images[1], origin, first, cap, cell, nil, nil, left)
 		place_subpixel(images[2], origin, last, cap, cell, nil, right)
-		-- The pieces must not overlap: a fading or see-through pill would show the overlap as a brighter line.
+		-- A solid middle tucks a pixel under each cap, so the engine's rounding cannot open a line between them.
+		-- While it is see-through the pieces only touch, or the overlap would show as a brighter line.
 		const middle = images[3]
+		const tuck = middle.ImageTransparency == 0 and 1 or 0
 		middle.Visible = right > left
-		middle.Position = UDim2.fromScale((left - origin.X + 0.02) / bounds.X, images[1].Position.Y.Scale)
-		middle.Size = UDim2.fromScale((right - left + 0.02) / bounds.X, images[1].Size.Y.Scale)
+		middle.Position = UDim2.fromScale((left - tuck - origin.X + 0.02) / bounds.X, images[1].Position.Y.Scale)
+		middle.Size = UDim2.fromScale((right - left + 2 * tuck + 0.02) / bounds.X, images[1].Size.Y.Scale)
 		middle.ImageRectOffset = Vector2.new(cell / 2 - 1, images[1].ImageRectOffset.Y)
 		middle.ImageRectSize = Vector2.new(2, images[1].ImageRectSize.Y)
 	end
@@ -4468,6 +4470,11 @@ local function subpixel_capsule(frame, handle, surface, flat)
 	}
 	for _, property in { "Size", "Position", "Visible", "AnchorPoint" } do
 		connections[#connections + 1] = frame:GetPropertyChangedSignal(property):Connect(paint)
+	end
+	if images[3] then
+		connections[#connections + 1] = images[3]:GetPropertyChangedSignal("ImageTransparency"):Connect(function()
+			paint()
+		end)
 	end
 	connections[#connections + 1] = watch_subpixel_origin(frame.Parent, strip, paint)
 	connections[#connections + 1] = frame.Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(paint)
@@ -9929,7 +9936,7 @@ function Window:SetOpacity(alpha)
 end
 
 function Window:SetSize(width, height)
-	self.Width = math.max(width, self.MinWidth)
+	self.Width = math.max(width, self.MinWidth, self.tab_fit_width or 0)
 	self.Height = math.max(height, self.MinHeight)
 	if self.PlayerDockWidthActive and self.PlayerDockRestoreWidth then
 		self.PlayerDockRestoreWidth = self.Width
@@ -11077,6 +11084,7 @@ function Window:build_pill_tabs(shell, grip)
 			narrow += tab.pill_min + tab_gap
 		end
 		const stacked = actions and frame_width - left - right - 38 < narrow
+		self.tab_fit_width = actions and math.ceil(left + right + 38 + narrow) or nil
 		const center = stacked and -31 or -35
 		grip.Position = UDim2.new(1, -16, 1, center)
 		if actions then
@@ -12616,7 +12624,9 @@ function Library:Window(opts)
 			local availableH = math.max(1, safeBottom - fixedTopLeftScreen.Y)
 			local maxW = math.max(window.MinWidth, math.floor(availableW / resizeScale))
 			local maxH = math.max(window.MinHeight, math.floor(availableH / resizeScale))
-			local w = math.clamp(math.round(startW + delta.X / resizeScale), window.MinWidth, maxW)
+			-- Dragging stops while the tabs still fit beside the tools. Only a small screen pushes them to their own row.
+			const min_w = math.min(math.max(window.MinWidth, window.tab_fit_width or 0), maxW)
+			local w = math.clamp(math.round(startW + delta.X / resizeScale), min_w, maxW)
 			local h = math.clamp(math.round(startH + delta.Y / resizeScale), window.MinHeight, maxH)
 			if w == window.Width and h == window.Height then
 				return
