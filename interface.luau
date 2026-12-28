@@ -1907,6 +1907,8 @@ AttachScrollHint = function(scroller, opts)
 		Parent = overlay,
 		ThemeTag = { BackgroundColor3 = false },
 	})
+	-- A dropdown can sit on a glowing or see-through panel, where any flat fade shows as a box. It keeps only the arrow.
+	shade.Visible = not inline
 	const shade_gradient = New("UIGradient", {
 		Rotation = 90,
 		Parent = shade,
