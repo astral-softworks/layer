@@ -7785,27 +7785,21 @@ function BuildColorPicker(owner, swatch, opts)
 	local alpha = opts.DefaultAlpha or 1
 	local hue, sat, val = base:ToHSV()
 
-	local panel = owner.Window:CreateFloating(212, false, owner.Float, 18)
+	local panel = owner.Window:CreateFloating(240, false, owner.Float, 22)
 	local z = panel.Frame.ZIndex
 
-	local area = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 106),
-		BackgroundTransparency = 1,
-		ZIndex = z,
-		Parent = panel.Content,
-	})
-
 	local sv = New("TextButton", {
-		Size = UDim2.new(1, -22, 1, 0),
+		Size = UDim2.new(1, 0, 0, 132),
 		BackgroundColor3 = Color3.fromHSV(hue, 1, 1),
 		ThemeTag = { BackgroundColor3 = false },
 		AutoButtonColor = false,
 		Text = "",
 		BorderSizePixel = 0,
+		LayoutOrder = 1,
 		ZIndex = z,
-		Parent = area,
+		Parent = panel.Content,
 	})
-	Corner(sv, 12)
+	Corner(sv, 16)
 	local light = New("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
@@ -7814,7 +7808,7 @@ function BuildColorPicker(owner, swatch, opts)
 		ZIndex = z,
 		Parent = sv,
 	})
-	Corner(light, 12)
+	Corner(light, 16)
 	New("UIGradient", {
 		Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0),
@@ -7830,7 +7824,7 @@ function BuildColorPicker(owner, swatch, opts)
 		ZIndex = z,
 		Parent = sv,
 	})
-	Corner(shade, 12)
+	Corner(shade, 16)
 	New("UIGradient", {
 		Rotation = 90,
 		Transparency = NumberSequence.new({
@@ -7839,101 +7833,99 @@ function BuildColorPicker(owner, swatch, opts)
 		}),
 		Parent = shade,
 	})
-	local svCursor = New("Frame", {
-		Size = UDim2.fromOffset(10, 10),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundTransparency = 1,
-		ZIndex = z + 1,
-		Parent = sv,
-	})
-	Corner(svCursor, 5)
-	Library:Tag(Stroke(svCursor, Color3.fromRGB(255, 255, 255), 2), { Color = false })
 
-	local hueBar = New("TextButton", {
-		Size = UDim2.new(0, 14, 1, 0),
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		ThemeTag = { BackgroundColor3 = false },
-		AutoButtonColor = false,
-		Text = "",
-		BorderSizePixel = 0,
-		ZIndex = z,
-		Parent = area,
-	})
-	Corner(hueBar, 7)
-	New("UIGradient", { Rotation = 90, Color = HUE_SEQUENCE, Parent = hueBar })
-	local hueCursor = New("Frame", {
-		Size = UDim2.new(1, 4, 0, 3),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 0),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		ThemeTag = { BackgroundColor3 = false },
-		BorderSizePixel = 0,
-		ZIndex = z + 1,
-		Parent = hueBar,
-	})
-	Corner(hueCursor, 2)
-
-	local alphaBar, alphaCursor, alphaGradient
-	if useAlpha then
-		local track = New("Frame", {
-			Size = UDim2.new(1, 0, 0, 10),
-			BackgroundColor3 = Theme.Track,
+	-- A ring filled with the color it sits on. It grows while held.
+	local function thumb(parent, size)
+		local frame = New("Frame", {
+			Size = UDim2.fromOffset(size, size),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			ThemeTag = { BackgroundColor3 = false },
 			BorderSizePixel = 0,
-			LayoutOrder = 2,
-			ZIndex = z,
-			Parent = panel.Content,
-			ThemeTag = { BackgroundColor3 = "Track" },
+			ZIndex = z + 1,
+			Parent = parent,
 		})
-		Corner(track, 5)
-		alphaBar = New("TextButton", {
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Color3.new(1, 1, 1),
+		New("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = frame })
+		Library:Tag(Stroke(frame, Color3.fromRGB(255, 255, 255), 3), { Color = false })
+		return frame
+	end
+
+	local function bind_thumb(target, frame, size, callback)
+		BindDrag(target, callback, function()
+			SpringTween(frame, { Size = UDim2.fromOffset(size + 6, size + 6) }, 0.3, 0.7, 620)
+		end, function()
+			SpringTween(frame, { Size = UDim2.fromOffset(size, size) }, 0.35, 0.65, 500)
+		end)
+	end
+
+	local svCursor = thumb(sv, 14)
+
+	local function track(order)
+		local bar = New("TextButton", {
+			Size = UDim2.new(1, 0, 0, 18),
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 			ThemeTag = { BackgroundColor3 = false },
 			AutoButtonColor = false,
 			Text = "",
 			BorderSizePixel = 0,
+			LayoutOrder = order,
 			ZIndex = z,
-			Parent = track,
+			Parent = panel.Content,
 		})
-		Corner(alphaBar, 5)
+		Corner(bar, 9)
+		return bar
+	end
+
+	-- Thumbs stop half a bar in from each end, so they never hang over the rounded caps.
+	local function along(value)
+		return UDim2.new(value, (0.5 - value) * 18, 0.5, 0)
+	end
+
+	local function read(bar, position)
+		const radius = bar.AbsoluteSize.Y / 2
+		return math.clamp((position.X - bar.AbsolutePosition.X - radius) / math.max(bar.AbsoluteSize.X - radius * 2, 1), 0, 1)
+	end
+
+	local hueBar = track(2)
+	New("UIGradient", { Color = HUE_SEQUENCE, Parent = hueBar })
+	local hueCursor = thumb(hueBar, 12)
+
+	local alphaBar, alphaCursor, alphaGradient
+	if useAlpha then
+		alphaBar = track(3)
 		alphaGradient = New("UIGradient", {
 			Color = ColorSequence.new(base),
 			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0, 0.85),
 				NumberSequenceKeypoint.new(1, 0),
 			}),
 			Parent = alphaBar,
 		})
-		alphaCursor = New("Frame", {
-			Size = UDim2.new(0, 3, 1, 4),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, 0, 0.5, 0),
-			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-			ThemeTag = { BackgroundColor3 = false },
-			BorderSizePixel = 0,
-			ZIndex = z + 1,
-			Parent = alphaBar,
-		})
-		Corner(alphaCursor, 2)
+		alphaCursor = thumb(alphaBar, 12)
 	end
 
 	local hexField = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 28),
+		Size = UDim2.new(1, 0, 0, 34),
 		BackgroundColor3 = Theme.Field,
 		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		LayoutOrder = 3,
+		LayoutOrder = 4,
 		ZIndex = z,
 		Parent = panel.Content,
 		ThemeTag = { BackgroundColor3 = "Field" },
 	})
-	Corner(hexField, 14)
+	Corner(hexField, 17)
 	local hexStroke = Stroke(hexField, Theme.BorderSoft)
+	local preview = New("Frame", {
+		Size = UDim2.fromOffset(24, 24),
+		Position = UDim2.fromOffset(5, 5),
+		ThemeTag = { BackgroundColor3 = false },
+		BorderSizePixel = 0,
+		ZIndex = z,
+		Parent = hexField,
+	})
+	Corner(preview, 12)
 	local hexBox = New("TextBox", {
-		Size = UDim2.new(1, -16, 1, 0),
-		Position = UDim2.fromOffset(8, 0),
+		Size = UDim2.new(1, -48, 1, 0),
+		Position = UDim2.fromOffset(38, 0),
 		BackgroundTransparency = 1,
 		Text = ToHex(base, alpha),
 		TextColor3 = Theme.TextBright,
@@ -8001,12 +7993,17 @@ function BuildColorPicker(owner, swatch, opts)
 		api.Alpha = alpha
 		sv.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
 		svCursor.Position = UDim2.fromScale(sat, 1 - val)
-		hueCursor.Position = UDim2.new(0.5, 0, hue, 0)
+		svCursor.BackgroundColor3 = color
+		hueCursor.Position = along(hue)
+		hueCursor.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+		preview.BackgroundColor3 = color
+		SetVisual(preview, "BackgroundTransparency", useAlpha and (1 - alpha) * 0.75 or 0)
 		swatch.BackgroundColor3 = color
 		SetVisual(swatch, "BackgroundTransparency", useAlpha and (1 - alpha) * 0.75 or 0)
 		if alphaGradient then
 			alphaGradient.Color = ColorSequence.new(color)
-			alphaCursor.Position = UDim2.new(alpha, 0, 0.5, 0)
+			alphaCursor.Position = along(alpha)
+			alphaCursor.BackgroundColor3 = color
 		end
 		if not editing then
 			hexBox.Text = ToHex(color, alpha)
@@ -8043,22 +8040,22 @@ function BuildColorPicker(owner, swatch, opts)
 		return current(), alpha
 	end
 
-	BindDrag(sv, function(position)
+	bind_thumb(sv, svCursor, 14, function(position)
 		sat = math.clamp((position.X - sv.AbsolutePosition.X) / math.max(sv.AbsoluteSize.X, 1), 0, 1)
 		val = 1 - math.clamp((position.Y - sv.AbsolutePosition.Y) / math.max(sv.AbsoluteSize.Y, 1), 0, 1)
 		render()
 		fire()
 	end)
 
-	BindDrag(hueBar, function(position)
-		hue = math.clamp((position.Y - hueBar.AbsolutePosition.Y) / math.max(hueBar.AbsoluteSize.Y, 1), 0, 1)
+	bind_thumb(hueBar, hueCursor, 12, function(position)
+		hue = read(hueBar, position)
 		render()
 		fire()
 	end)
 
 	if alphaBar then
-		BindDrag(alphaBar, function(position)
-			alpha = math.clamp((position.X - alphaBar.AbsolutePosition.X) / math.max(alphaBar.AbsoluteSize.X, 1), 0, 1)
+		bind_thumb(alphaBar, alphaCursor, 12, function(position)
+			alpha = read(alphaBar, position)
 			render()
 			fire()
 		end)
