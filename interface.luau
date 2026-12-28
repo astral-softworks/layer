@@ -17337,11 +17337,16 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			const finished = phase == "done"
 			Fade(activity.Done, finished, TweenInfo.new(finished and animate and 0.2 or 0), nil, true)
 		end
+		const function paint_name(on, info)
+			TweenTheme(activity.Name, "TextColor3", on and "Accent" or "TextBright", info)
+		end
 		if activity.State.Visible then
 			const switch = activity.Switch
 			const function flip()
 				if isCurrent() then
-					switch.Paint(enabled, TweenInfo.new(animate and 0.28 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out))
+					const info = TweenInfo.new(animate and 0.28 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+					switch.Paint(enabled, info)
+					paint_name(enabled, info)
 					switch.Press(false)
 					activity.Pulse(enabled and "Highlight" or "TextDim", 1)
 				end
@@ -17351,11 +17356,15 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			else
 				-- The switch shows its old side first, then flips once the island has opened.
 				switch.Paint(not enabled, TweenInfo.new(0))
+				paint_name(not enabled, TweenInfo.new(0))
 				switch.Press(true)
 				task.delay(0.12, flip)
 			end
-		elseif not sliderEdit then
-			activity.Pulse("Accent", phase and 1 or 0)
+		else
+			paint_name(enabled and not phase, sameTitle and EASE_FAST or TweenInfo.new(0))
+			if not sliderEdit then
+				activity.Pulse("Accent", phase and 1 or 0)
+			end
 		end
 		const halo = activity.halo
 		if halo and not animate and activity.halo_sweep then
