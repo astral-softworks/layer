@@ -22377,7 +22377,7 @@ function Library:ServerBrowser(opts)
 			cards[index] = entry.card
 			homes[entry.card] = UDim2.new()
 			if Library.Animations.Enabled ~= false then
-				entry.fill.Size = UDim2.fromScale(0, 1)
+				entry.fill.Size = UDim2.fromScale(math.min(entry.full, 6 / 64), 1)
 				task.delay(0.08 + index * 0.022, function()
 					if entry.fill.Parent then
 						SpringTween(entry.fill, { Size = UDim2.fromScale(entry.full, 1) }, 0.5, 0.85, 240)
@@ -22461,8 +22461,9 @@ function Library:ServerBrowser(opts)
 				entry.players.Text = string.format("%d / %d players", srv.playing or 0, srv.maxPlayers or 0)
 				entry.meta.Text = string.format("%d ms  -  %d fps", math.floor(ping), math.floor(srv.fps or 0))
 				const full = math.clamp((srv.playing or 0) / math.max(1, srv.maxPlayers or 0), 0, 1)
-				entry.full = full
-				entry.fill.Size = UDim2.fromScale(full, 1)
+				-- A fill narrower than the bar is tall cannot round its ends, so it starts as a dot.
+				entry.full = full > 0 and math.max(full, 6 / 64) or 0
+				entry.fill.Size = UDim2.fromScale(entry.full, 1)
 				entry.fill.Visible = full > 0
 				entry.set_best(shown == 1)
 				if shown >= (opts.MaxRows or 40) then
