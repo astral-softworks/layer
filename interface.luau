@@ -4483,7 +4483,7 @@ const max_ripples = 6
 
 -- Every press starts its own wave. Finished waves are kept and used again, so fast presses create nothing new.
 local function Ripple(face, color_key, full_width)
-	color_key = color_key or "Accent"
+	color_key = color_key or "Highlight"
 	local layer
 	local active = 0
 	const waves = {}
@@ -4795,7 +4795,7 @@ function Elements:Input(opts)
 	end
 
 	Track(box.Focused:Connect(function()
-		Tween(fStroke, { Color = Theme.Accent, Transparency = 0.3 }, EASE_FAST)
+		Tween(fStroke, { Color = Theme.Highlight, Transparency = 0.3 }, EASE_FAST)
 	end))
 	Track(box.FocusLost:Connect(function(enter)
 		Tween(fStroke, { Color = Theme.Border, Transparency = 1 }, EASE_FAST)
@@ -5306,7 +5306,7 @@ local function BindBadgeMotion(button, label, isListening, isEnabled)
 		local listening = isListening()
 		local active = enabled and listening
 		local base, hover, border = Library:KeycapColors()
-		local fill = active and base:Lerp(Theme.Accent, 0.55) or (hovered and enabled and hover or base)
+		local fill = active and base:Lerp(Theme.Highlight, 0.55) or (hovered and enabled and hover or base)
 		local ink = enabled and Theme.TextBright or Theme.TextDim
 		local textColor = Library:ReadableThemeColor(ink, fill, enabled and 4.5 or 3)
 		local time = (immediate or not enabled or Library.Animations.Enabled == false) and 0 or 0.14
@@ -5315,7 +5315,7 @@ local function BindBadgeMotion(button, label, isListening, isEnabled)
 		SetVisual(button, "BackgroundTransparency", enabled and 0 or 0.45)
 		colorTween = Tween(button, { BackgroundColor3 = fill }, info)
 		outlineTween = Tween(outline, {
-			Color = active and Theme.Accent or (hovered and enabled and hover:Lerp(border, 0.8) or border),
+			Color = active and Theme.Highlight or (hovered and enabled and hover:Lerp(border, 0.8) or border),
 			Transparency = active and 0.45 or 1,
 		}, info)
 	end
@@ -5381,14 +5381,14 @@ local function AttachKeybindModeMenu(owner, anchor, getMode, setMode)
 		label.Position = UDim2.fromOffset(10, 0)
 		label.Size = UDim2.new(1, -36, 1, 0)
 		label.ZIndex = panel.Frame.ZIndex
-		local check = Label(button, "✓", Theme.Accent, Theme.TextSize - 1, Theme.FontMedium)
+		local check = Label(button, "✓", Theme.Highlight, Theme.TextSize - 1, Theme.FontMedium)
 		check.AnchorPoint = Vector2.new(1, 0.5)
 		check.Position = UDim2.new(1, -8, 0.5, 0)
 		check.Size = UDim2.new(0, 16, 1, 0)
 		check.TextXAlignment = Enum.TextXAlignment.Center
 		check.TextTransparency = 1
 		check.ZIndex = panel.Frame.ZIndex
-		Library:Tag(check, { TextColor3 = "Accent" })
+		Library:Tag(check, { TextColor3 = "Highlight" })
 		entries[i] = { Button = button, Label = label, Check = check, Mode = choice.Key }
 
 		Track(button.MouseEnter:Connect(function()
@@ -6366,7 +6366,7 @@ function Elements:Toggle(opts)
 				Enum.EasingStyle.Quint,
 				Enum.EasingDirection.Out
 			)
-			TweenTheme(gear, "BackgroundColor3", selected and "Accent" or "FieldHover", info)
+			TweenTheme(gear, "BackgroundColor3", selected and "Highlight" or "FieldHover", info)
 			Tween(gear, { BackgroundTransparency = (selected or hovered) and 0 or 1 }, info)
 			TweenTheme(gearIcon, "ImageColor3", selected and "Window" or (hovered and "TextBright" or "TextDim"), info)
 			Tween(gearCorner, { CornerRadius = UDim.new(0, selected and 9 or 14) }, info)
@@ -6492,8 +6492,8 @@ local function SearchField(parent, placeholder, height, color_key)
 		ThemeTag = { BackgroundColor3 = color_key },
 	})
 	Corner(field, height / 2)
-	const stroke = Stroke(field, Theme.Accent, 1, 1)
-	Library:Tag(stroke, { Color = "Accent" })
+	const stroke = Stroke(field, Theme.Highlight, 1, 1)
+	Library:Tag(stroke, { Color = "Highlight" })
 	const icon = AttachIcon(field, "magnifying-glass", Theme.TextDim, 16)
 	if icon then
 		icon.AnchorPoint = Vector2.new(0, 0.5)
@@ -6518,7 +6518,7 @@ local function SearchField(parent, placeholder, height, color_key)
 	const function paint_focus(focused)
 		Tween(stroke, { Transparency = focused and 0.4 or 1 }, EASE_FAST)
 		if icon then
-			TweenTheme(icon, "ImageColor3", focused and "Accent" or "TextDim", EASE_FAST)
+			TweenTheme(icon, "ImageColor3", focused and "Highlight" or "TextDim", EASE_FAST)
 		end
 	end
 	Track(box.Focused:Connect(function()
@@ -6781,18 +6781,18 @@ function Elements:Dropdown(opts)
 	-- Hovered rows stay see-through, so the ripple passes under them without a hole.
 	local function paint_option(row, info)
 		if row.Picked or row.Hovered then
-			TweenTheme(row.Button, "BackgroundColor3", row.Picked and "Accent" or "TextBright", info)
+			TweenTheme(row.Button, "BackgroundColor3", row.Picked and "Highlight" or "TextBright", info)
 		end
 		Tween(row.Button, { BackgroundTransparency = option_transparency(row) }, info)
 	end
 
 	local function show_check(row)
 		if row.Picked and not row.Check then
-			row.Check = AttachIcon(row.Button, "check", Theme.Accent, 16)
+			row.Check = AttachIcon(row.Button, "check", Theme.Highlight, 16)
 			if row.Check then
 				row.Check.AnchorPoint = Vector2.new(1, 0.5)
 				row.Check.Position = UDim2.new(1, -10, 0.5, 0)
-				Library:Tag(row.Check, { ImageColor3 = "Accent" })
+				Library:Tag(row.Check, { ImageColor3 = "Highlight" })
 				if openingRevealPending then
 					SetVisual(row.Check, "ImageTransparency", 1)
 				end
@@ -7457,15 +7457,15 @@ function Elements:Slider(opts)
 		return segment
 	end
 	local rail = make_segment(true, "Track")
-	local fill = make_segment(false, "Accent")
+	local fill = make_segment(false, "Highlight")
 	local knob = New("Frame", {
 		Size = UDim2.fromOffset(16, 16),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0, 0.5),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = Theme.Highlight,
 		BorderSizePixel = 0,
 		Parent = track,
-		ThemeTag = { BackgroundColor3 = "Accent" },
+		ThemeTag = { BackgroundColor3 = "Highlight" },
 	})
 	Corner(knob, 8).CornerRadius = UDim.new(0.5, 0)
 	subpixel_capsule(knob, true)
@@ -7474,10 +7474,10 @@ function Elements:Slider(opts)
 		Size = UDim2.new(1, -4, 1, -4),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = Theme.Highlight,
 		BorderSizePixel = 0,
 		Parent = knob,
-		ThemeTag = { BackgroundColor3 = "Accent" },
+		ThemeTag = { BackgroundColor3 = "Highlight" },
 	})
 	Corner(core, 8).CornerRadius = UDim.new(0.5, 0)
 
@@ -7928,7 +7928,7 @@ function BuildColorPicker(owner, swatch, opts)
 
 	Track(hexBox.Focused:Connect(function()
 		editing = true
-		Tween(hexStroke, { Color = Theme.Accent }, EASE_FAST)
+		Tween(hexStroke, { Color = Theme.Highlight }, EASE_FAST)
 	end))
 	Track(hexBox.FocusLost:Connect(function()
 		editing = false
@@ -8440,7 +8440,7 @@ function Elements:Search(opts)
 	side.TextXAlignment = Enum.TextXAlignment.Right
 
 	Track(box.Focused:Connect(function()
-		Tween(fStroke, { Color = Theme.Accent, Transparency = 0.3 }, EASE_FAST)
+		Tween(fStroke, { Color = Theme.Highlight, Transparency = 0.3 }, EASE_FAST)
 	end))
 	Track(box.FocusLost:Connect(function(enter)
 		Tween(fStroke, { Color = Theme.Border, Transparency = 1 }, EASE_FAST)
@@ -9181,13 +9181,13 @@ function Window:Tab(name, icon)
 			Size = UDim2.fromOffset(2, 0),
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(0, 0, 0.5, 0),
-			BackgroundColor3 = Theme.Accent,
+			BackgroundColor3 = Theme.Highlight,
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			Name = "ActiveBar",
 			ZIndex = 2,
 			Parent = button,
-			ThemeTag = { BackgroundColor3 = "Accent" },
+			ThemeTag = { BackgroundColor3 = "Highlight" },
 		})
 		Corner(button:FindFirstChild("ActiveBar") or button, 2)
 	end
@@ -9707,7 +9707,7 @@ function Window:IconAction(icon, callback, order)
 	end
 
 	Track(button.MouseEnter:Connect(function()
-		Tween(button, { ImageColor3 = Theme.Accent }, EASE_FAST)
+		Tween(button, { ImageColor3 = Theme.Highlight }, EASE_FAST)
 	end))
 	Track(button.MouseLeave:Connect(function()
 		Tween(button, { ImageColor3 = Theme.TextDim }, EASE_FAST)
@@ -10593,7 +10593,7 @@ function Window:build_pill_tabs(shell, grip)
 		ThemeTag = { BackgroundColor3 = false },
 	})
 	const function paint_marker()
-		marker.BackgroundColor3 = Theme.Section:Lerp(Theme.Accent, 0.22)
+		marker.BackgroundColor3 = Theme.Section:Lerp(Theme.Highlight, 0.22)
 	end
 	Library:OnRepaint(paint_marker, marker)
 	paint_marker()
@@ -11297,10 +11297,10 @@ function Library:Window(opts)
 			local validateFrame = New("Frame", {
 				Position = UDim2.fromOffset(61, 124),
 				Size = UDim2.fromOffset(140, 30),
-				BackgroundColor3 = Theme.Accent,
+				BackgroundColor3 = Theme.Highlight,
 				BorderSizePixel = 0,
 				Parent = card,
-				ThemeTag = { BackgroundColor3 = "Accent" },
+				ThemeTag = { BackgroundColor3 = "Highlight" },
 			})
 			Corner(validateFrame, 6)
 
@@ -11326,10 +11326,10 @@ function Library:Window(opts)
 				local gkFrame = New("Frame", {
 					Position = UDim2.fromOffset(286, 124),
 					Size = UDim2.fromOffset(100, 30),
-					BackgroundColor3 = Theme.Accent,
+					BackgroundColor3 = Theme.Highlight,
 					BorderSizePixel = 0,
 					Parent = card,
-					ThemeTag = { BackgroundColor3 = "Accent" },
+					ThemeTag = { BackgroundColor3 = "Highlight" },
 				})
 				Corner(gkFrame, 6)
 				local gkBtn = New("TextButton", {
@@ -12202,7 +12202,7 @@ function Library:Window(opts)
 	Library:Tag(gripIcon, { ImageColor3 = "TextDim" })
 	local gripHovered = false
 	local function paint_grip()
-		TweenTheme(gripIcon, "ImageColor3", (gripHovered or window.Resizing) and "Accent" or "TextDim", EASE_FAST)
+		TweenTheme(gripIcon, "ImageColor3", (gripHovered or window.Resizing) and "Highlight" or "TextDim", EASE_FAST)
 	end
 	Track(grip.MouseEnter:Connect(function()
 		gripHovered = true
@@ -15008,9 +15008,9 @@ local function refresh_hotkeys(self)
 			key.RichText = false
 			Corner(cap, hotkey_cap_height / 2)
 			const function paint_row()
-				const fill = self:floating_color():Lerp(Theme.Accent, 0.2)
+				const fill = self:floating_color():Lerp(Theme.Highlight, 0.2)
 				cap.BackgroundColor3 = fill
-				key.TextColor3 = self:ReadableThemeColor(Theme.Accent, fill, 4.5)
+				key.TextColor3 = self:ReadableThemeColor(Theme.Highlight, fill, 4.5)
 			end
 			self:OnRepaint(paint_row, cap)
 			paint_row()
@@ -15021,10 +15021,10 @@ local function refresh_hotkeys(self)
 				ClipsDescendants = true,
 				Parent = row,
 			})
-			local title = Label(labels, "", Theme.TextBright, titleSize, Theme.Font)
+			local title = Label(labels, "", Theme.Accent, titleSize, Theme.Font)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			title.RichText = false
-			self:Tag(title, { TextColor3 = "TextBright" })
+			self:Tag(title, { TextColor3 = "Accent" })
 			local mode = Label(labels, "", Theme.TextDim, modeSize, Theme.Font)
 			self:Tag(mode, { TextColor3 = "TextDim" })
 			record = { Row = row, Cap = cap, Key = key, Labels = labels, Title = title, Mode = mode }
@@ -16301,7 +16301,7 @@ function Library:CreateWatermark(opts)
 		halo.Offset = UDim2.fromOffset(0, 0)
 		halo.ShowBehindParent = false
 		halo.Parent = surface
-		self:Tag(halo, { Color = "Accent" })
+		self:Tag(halo, { Color = "Highlight" })
 		halo_gradient = New("UIGradient", {
 			Type = Enum.GradientType.Conical,
 			Rotation = -110,
@@ -16668,12 +16668,12 @@ function Library:CreateWatermark(opts)
 		Visible = false,
 		Parent = message,
 	})
-	const done = AttachIcon(message, "check", Theme.Accent, 20)
+	const done = AttachIcon(message, "check", Theme.Highlight, 20)
 	if done then
 		done.AnchorPoint = Vector2.new(1, 0.5)
 		done.Position = UDim2.new(1, -4, 0.5, 0)
 		done.Visible = false
-		self:Tag(done, { ImageColor3 = "Accent" })
+		self:Tag(done, { ImageColor3 = "Highlight" })
 	end
 
 	local stats = New("Frame", {
@@ -16746,7 +16746,7 @@ function Library:CreateWatermark(opts)
 			plain[line] = bar
 			Corner(bar, 3)
 		end
-		bar.BackgroundColor3 = Theme[line == loader and "Accent" or activity.MeterKey]
+		bar.BackgroundColor3 = Theme[line == loader and "Highlight" or activity.MeterKey]
 		bar.Size = UDim2.new(line == loader and 1 or activity.Fill.Value, 0, 0, 5)
 	end
 	const function draw_lines(dt)
@@ -16772,7 +16772,7 @@ function Library:CreateWatermark(opts)
 		const from, to = thickness * 0.5 + 0.5, area.X - thickness * 0.5 - 0.5
 		const drawn = draw(function(pixels, w, h)
 			if line == loader then
-				draw_wave(pixels, w, h, from, to, thickness, Theme.Accent, 3 * render_scale, 20 * render_scale, activity.Phase)
+				draw_wave(pixels, w, h, from, to, thickness, Theme.Highlight, 3 * render_scale, 20 * render_scale, activity.Phase)
 				return
 			end
 			const ratio = activity.Fill.Value
@@ -17301,7 +17301,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 				self:Tag(activity.Amount, { TextColor3 = gear_on and "TextDim" or "TextBright" })
 			end
 			if layout.HasMeter then
-				activity.MeterKey = enabled and "Accent" or "TextDim"
+				activity.MeterKey = enabled and "Highlight" or "TextDim"
 				const new_meter = activity.MeterReader ~= readSlider or activity.MeterTitle ~= title
 				if new_meter or activity.MeterRatio ~= layout.Ratio then
 					if new_meter and animate then
@@ -17363,7 +17363,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		else
 			paint_name(enabled and not phase, sameTitle and EASE_FAST or TweenInfo.new(0))
 			if not sliderEdit then
-				activity.Pulse(phase and "Accent" or enabled and "Highlight" or "TextDim", phase and 1 or 0)
+				activity.Pulse((phase or enabled) and "Highlight" or "TextDim", phase and 1 or 0)
 			end
 		end
 		const halo = activity.halo
@@ -17380,7 +17380,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			if not halo.Enabled then
 				gradient.Rotation = -110
 			end
-			self:Tag(halo, { Color = phase and "Accent" or enabled and "Highlight" or "TextDim" })
+			self:Tag(halo, { Color = (phase or enabled) and "Highlight" or "TextDim" })
 			halo.Enabled = true
 			activity.halo_sweep = Tween(gradient, { Rotation = gradient.Rotation + 360 }, TweenInfo.new(0.60, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, ongoing and -1 or 0))
 			const peak = Tween(halo, { Transparency = ongoing and 0.30 or enabled and 0.16 or 0.32 }, islandMotionInfo(0.09, islandFadeEase))
@@ -17960,7 +17960,7 @@ function Library:cursor_hud()
 
 	local subtitle_y = header_top + title_height
 	local name =
-		caption("", "TextBright", name_x, header_top, header_width, title_height, Theme.TextSize + 5, Theme.Font)
+		caption("", "Accent", name_x, header_top, header_width, title_height, Theme.TextSize + 5, Theme.Font)
 	local status =
 		caption("", "TextDim", width - inset - status_width, header_top, status_width, title_height, Theme.TextSize)
 	status.TextXAlignment = Enum.TextXAlignment.Right
@@ -18006,7 +18006,7 @@ function Library:cursor_hud()
 
 	local hp = make_meter({
 		Height = 34, TextKey = "TextBright", TextSize = Theme.TextSize + 11,
-		Key = "Accent", Thickness = 6, Amplitude = 3.2, Wavelength = 30,
+		Key = "Highlight", Thickness = 6, Amplitude = 3.2, Wavelength = 30,
 	})
 	local armor = make_meter({
 		Height = 20, TextKey = "TextDim", TextSize = Theme.TextSize + 1,
@@ -18306,7 +18306,7 @@ function Library:cursor_hud()
 		local dead = target_humanoid ~= nil and target_humanoid.Health <= 0
 		if target_dead ~= dead then
 			target_dead = dead
-			local name_color = dead and "TextDim" or "TextBright"
+			local name_color = dead and "TextDim" or "Accent"
 			name.TextColor3 = Theme[name_color]
 			library:Tag(name, { TextColor3 = name_color })
 			render_name()
@@ -19191,8 +19191,8 @@ function Library:PlayerMenu(opts)
 		label.LayoutOrder = order
 		return label
 	end
-	titleLabel(opts.Title or "players", "TextBright", 1)
-	local countLabel = titleLabel("0", "TextDim", 2)
+	titleLabel(opts.Title or "players", "Accent", 1)
+	local countLabel = titleLabel("0", "Highlight", 2)
 
 	local function avatarImage(player)
 		return "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150"
@@ -19670,7 +19670,7 @@ function Library:PlayerMenu(opts)
 	local detailAvatar = makeAvatar(detailIdentity, detailAvatarSize, UDim2.fromOffset(detailContentX, 14), "Field")
 	local detailTextX = detailContentX + detailAvatarSize + 12
 
-	local detailName = Label(detailIdentity, "", Theme.TextBright, playerTextSize + 2)
+	local detailName = Label(detailIdentity, "", Theme.Accent, playerTextSize + 2)
 	detailName.Position = UDim2.fromOffset(detailTextX, 15)
 	detailName.Size = UDim2.new(1, -detailTextX - detailContentX, 0, 24)
 	detailName.TextTruncate = Enum.TextTruncate.AtEnd
@@ -20450,7 +20450,7 @@ function Library:PlayerMenu(opts)
 		end
 
 		local avatarTransparency = active and 0.55 or 0
-		local nameKey = active and "Danger" or "TextBright"
+		local nameKey = active and "Danger" or "Accent"
 
 		Library:Tag(detailName, { TextColor3 = nameKey })
 		if animated then
@@ -20890,7 +20890,7 @@ function Library:PlayerMenu(opts)
 			transparency = row.Hovered and 0.74 or 0.8
 		end
 		if row.Selected or row.Hovered then
-			TweenTheme(row.Card, "BackgroundColor3", row.Selected and "Accent" or "FieldHover", info)
+			TweenTheme(row.Card, "BackgroundColor3", row.Selected and "Highlight" or "FieldHover", info)
 		end
 		Tween(row.Card, { BackgroundTransparency = transparency }, info)
 	end
@@ -20898,7 +20898,7 @@ function Library:PlayerMenu(opts)
 	refreshViewingIndicator = function(skipDetail, view_only)
 		for player, row in api.Rows do
 			local queued = api.QueuedView == player
-			local ring = queued and "Highlight" or (api.Viewing == player and not api.ViewReturning and "Accent" or nil)
+			local ring = queued and "Accent" or (api.Viewing == player and not api.ViewReturning and "Highlight" or nil)
 			if row.ring ~= ring then
 				row.ring = ring
 				if ring then
@@ -21031,7 +21031,7 @@ function Library:PlayerMenu(opts)
 		local avatarInset = (playerRowHeight - avatarSize) / 2
 		local avatar = makeAvatar(row, avatarSize, UDim2.fromOffset(avatarInset, avatarInset), "Field")
 		avatar.Image = avatarImage(player)
-		local ring = Stroke(avatar, Theme.Accent, 2, 1)
+		local ring = Stroke(avatar, Theme.Highlight, 2, 1)
 
 		local textArea = New("Frame", {
 			Position = UDim2.fromOffset(avatarInset + avatarSize + 12, 0),
@@ -21636,7 +21636,7 @@ function Library:ServerBrowser(opts)
 		BorderSizePixel = 0,
 		Parent = main,
 	})
-	local heading = Label(topBar, opts.Title or "servers", Theme.TextBright, Theme.TextSize + 1, Theme.FontMedium)
+	local heading = Label(topBar, opts.Title or "servers", Theme.Accent, Theme.TextSize + 1, Theme.FontMedium)
 	heading.Position = UDim2.fromOffset(panelInset + 2, 0)
 	heading.Size = UDim2.new(0.68, -110, 1, 0)
 	heading.TextTruncate = Enum.TextTruncate.AtEnd
@@ -21868,10 +21868,10 @@ function Library:ServerBrowser(opts)
 			Size = UDim2.fromOffset(66, 28),
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -12, 0.5, 0),
-			BackgroundColor3 = Theme.Accent,
+			BackgroundColor3 = Theme.Highlight,
 			BorderSizePixel = 0,
 			Parent = row,
-			ThemeTag = { BackgroundColor3 = "Accent" },
+			ThemeTag = { BackgroundColor3 = "Highlight" },
 		})
 		Corner(joinFrame, 14)
 
@@ -22211,10 +22211,10 @@ function Library:CreateMobileButton(opts)
 			Size = UDim2.fromOffset(18, 2),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0.5, (i - 2) * 6),
-			BackgroundColor3 = Theme.Accent,
+			BackgroundColor3 = Theme.Highlight,
 			BorderSizePixel = 0,
 			Parent = button,
-			ThemeTag = { BackgroundColor3 = "Accent" },
+			ThemeTag = { BackgroundColor3 = "Highlight" },
 		})
 		Corner(bar, 1)
 	end
