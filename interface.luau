@@ -4743,6 +4743,7 @@ function Elements:Segmented(opts)
 		ThemeTag = { BackgroundColor3 = "Highlight" },
 	})
 	Corner(marker, 15)
+	subpixel_capsule(marker, false, row)
 	const labels = {}
 	local selected = opts.Default or options[1]
 
@@ -22140,10 +22141,34 @@ function Library:ServerBrowser(opts)
 		})
 		Corner(fill, 3)
 
+		-- The pill is drawn separately from the button, so it can grow by fractions while the word stays put.
+		const pill = New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -44, 0.5, 0),
+			BackgroundColor3 = Theme.Field,
+			BorderSizePixel = 0,
+			Parent = row,
+			ThemeTag = { BackgroundColor3 = false },
+		})
+		Corner(pill, 18)
+		subpixel_capsule(pill)
+		const width = New("NumberValue", { Value = 64, Parent = pill })
+		const function size_pill()
+			const card = row.AbsoluteSize.X / GetFrameRenderScale(row)
+			if card > 0 then
+				pill.Size = UDim2.fromScale(width.Value / card, 36 / 58)
+			end
+		end
+		Track(width.Changed:Connect(size_pill))
+		Track(row:GetPropertyChangedSignal("AbsoluteSize"):Connect(size_pill))
+		size_pill()
+
 		local joinFrame = New("Frame", {
+			Size = UDim2.fromOffset(64, 36),
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -12, 0.5, 0),
-			BorderSizePixel = 0,
+			BackgroundTransparency = 1,
+			ZIndex = 2,
 			Parent = row,
 		})
 		Corner(joinFrame, 18)
@@ -22158,37 +22183,20 @@ function Library:ServerBrowser(opts)
 		const word = Label(joinBtn, "join", Theme.Window)
 		word.Size = UDim2.fromScale(1, 1)
 		word.TextXAlignment = Enum.TextXAlignment.Center
-		const arrow = AttachIcon(joinBtn, "arrow-right", Theme.TextBright, 16)
-		if arrow then
-			arrow.AnchorPoint = Vector2.new(0.5, 0.5)
-			arrow.Position = UDim2.fromScale(0.5, 0.5)
-		end
 
 		const entry = { frame = holder, card = row, players = players, meta = meta, server = server, fill = fill, full = 0 }
 		local best, hovered = false, false
-		-- The best server gets the solid button. The rest stay quiet until hovered.
+		-- The best server's button is solid. The rest stay quiet until hovered.
 		const function paint(animate)
 			const solid = best or hovered
-			const ink = Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5)
 			const fill_color = solid and Theme.Highlight or Theme.Field
-			const text_color = solid and ink or Theme.TextBright
-			const size = UDim2.fromOffset(best and 64 or (hovered and 46 or 36), 36)
-			word.Visible = best or arrow == nil
-			if arrow then
-				arrow.Visible = not best
-			end
+			const text_color = solid and Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5) or Theme.TextBright
 			if animate then
-				Tween(joinFrame, { BackgroundColor3 = fill_color }, EASE_FAST)
+				Tween(pill, { BackgroundColor3 = fill_color }, EASE_FAST)
 				Tween(word, { TextColor3 = text_color }, EASE_FAST)
-				SpringTween(joinFrame, { Size = size }, 0.34, 0.68, 620)
-				if arrow then
-					Tween(arrow, { ImageColor3 = text_color }, EASE_FAST)
-				end
+				SpringTween(width, { Value = hovered and 72 or 64 }, 0.34, 0.68, 620)
 			else
-				joinFrame.BackgroundColor3, joinFrame.Size, word.TextColor3 = fill_color, size, text_color
-				if arrow then
-					arrow.ImageColor3 = text_color
-				end
+				pill.BackgroundColor3, word.TextColor3 = fill_color, text_color
 			end
 		end
 		function entry.set_best(value)
