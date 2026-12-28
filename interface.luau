@@ -15439,18 +15439,19 @@ function Library:Hotkeys(opts)
 end
 
 -- Blends one round-ended stroke into the pixels. A flat stroke is a wave with no height.
-const function draw_wave(pixels, w, h, from, to, thickness, color, amplitude, wavelength, phase)
+const function draw_wave(pixels, w, h, from, to, thickness, color, amplitude, wavelength, phase, middle)
+	middle = middle or h * 0.5
 	const half = thickness * 0.5
 	const turn = 2 * math.pi / wavelength
 	const red, green, blue = color.R * 255, color.G * 255, color.B * 255
 	for x = math.max(0, math.floor(from - half - 1)), math.min(w - 1, math.ceil(to + half + 1)) do
 		const at = x + 0.5
 		const angle = at * turn - phase
-		const center = h * 0.5 + amplitude * math.sin(angle)
+		const center = middle + amplitude * math.sin(angle)
 		const slope = amplitude * turn * math.cos(angle)
 		const lean = 1 / math.sqrt(1 + slope * slope)
 		const tip = at < (from + to) * 0.5 and from or to
-		const tip_center = h * 0.5 + amplitude * math.sin(tip * turn - phase)
+		const tip_center = middle + amplitude * math.sin(tip * turn - phase)
 		const reach = half / lean + 2
 		for y = math.max(0, math.floor(center - reach)), math.min(h - 1, math.ceil(center + reach)) do
 			const dy = y + 0.5 - center
@@ -17018,25 +17019,27 @@ function Library:CreateWatermark(opts)
 		if area.X < 1 or area.Y < 1 then
 			return
 		end
-		const thickness = (line == loader and 5 or 4) * render_scale
+		-- Both edges of a flat stroke land on whole pixels, or it looks smeared.
+		const thickness = math.max(1, math.round((line == loader and 5 or 4) * render_scale))
+		const middle = math.round(line.AbsolutePosition.Y % 1 + (area.Y - thickness) * 0.5) + thickness * 0.5
 		const from, to = thickness * 0.5 + 0.5, area.X - thickness * 0.5 - 0.5
 		const drawn = draw(function(pixels, w, h)
 			if line == loader then
-				draw_wave(pixels, w, h, from, to, thickness, Theme.Highlight, 3 * render_scale, 20 * render_scale, activity.Phase)
+				draw_wave(pixels, w, h, from, to, thickness, Theme.Highlight, 3 * render_scale, 20 * render_scale, activity.Phase, middle)
 				return
 			end
 			const ratio = activity.Fill.Value
 			const tip = from + (to - from) * ratio
 			const rest = ratio > 0 and tip + thickness + 4 * render_scale or from
 			if rest <= to then
-				draw_wave(pixels, w, h, rest, to, thickness, Theme.Track, 0, 24, 0)
+				draw_wave(pixels, w, h, rest, to, thickness, Theme.Track, 0, 24, 0, middle)
 			end
 			if ratio > 0 then
 				-- Off is a flat line. The wiggle and the color grow back together when it turns on.
 				const wave = activity.Wave.Value
 				const amplitude = (1.4 + 1.4 * activity.Energy) * wave * render_scale
 				const color = Theme.TextDim:Lerp(Theme.Highlight, wave)
-				draw_wave(pixels, w, h, from, tip, thickness, color, amplitude, 24 * render_scale, activity.Phase)
+				draw_wave(pixels, w, h, from, tip, thickness, color, amplitude, 24 * render_scale, activity.Phase, middle)
 			end
 		end)
 		if not drawn then
