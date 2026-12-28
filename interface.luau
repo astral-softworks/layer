@@ -4379,6 +4379,15 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		image.ImageContent = content
 		images[index] = image
 	end
+	-- A solid strip behind the joins, so the engine's rounding cannot open a line between the pieces.
+	-- It stops short of the soft edges, which would turn brighter if they were covered twice.
+	const filler = not handle and New("Frame", {
+		BackgroundColor3 = frame.BackgroundColor3,
+		BorderSizePixel = 0,
+		ZIndex = frame.ZIndex,
+		Parent = frame.Parent,
+		ThemeTag = { BackgroundColor3 = false },
+	})
 	frame.BackgroundTransparency = 1
 	local strip
 	local cell = 64
@@ -4396,6 +4405,9 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		const visible = frame.Visible and size.X > 0 and size.Y > 0
 		for _, image in images do
 			image.Visible = visible
+		end
+		if filler then
+			filler.Visible = false
 		end
 		if not visible then
 			return
@@ -4446,15 +4458,17 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		end
 		place_subpixel(images[1], origin, first, cap, cell, nil, nil, left)
 		place_subpixel(images[2], origin, last, cap, cell, nil, right)
-		-- A solid middle tucks a pixel under each cap, so the engine's rounding cannot open a line between them.
-		-- While it is see-through the pieces only touch, or the overlap would show as a brighter line.
 		const middle = images[3]
-		const tuck = middle.ImageTransparency == 0 and 1 or 0
 		middle.Visible = right > left
-		middle.Position = UDim2.fromScale((left - tuck - origin.X + 0.02) / bounds.X, images[1].Position.Y.Scale)
-		middle.Size = UDim2.fromScale((right - left + 2 * tuck + 0.02) / bounds.X, images[1].Size.Y.Scale)
+		middle.Position = UDim2.fromScale((left - origin.X + 0.02) / bounds.X, images[1].Position.Y.Scale)
+		middle.Size = UDim2.fromScale((right - left + 0.02) / bounds.X, images[1].Size.Y.Scale)
 		middle.ImageRectOffset = Vector2.new(cell / 2 - 1, images[1].ImageRectOffset.Y)
 		middle.ImageRectSize = Vector2.new(2, images[1].ImageRectSize.Y)
+		-- A see-through pill goes without the strip, which would show through it.
+		const top, bottom = math.ceil(position.Y) + 2, math.floor(position.Y + size.Y) - 2
+		filler.Visible = middle.ImageTransparency == 0 and bottom > top
+		filler.Position = UDim2.fromScale((left - 2 - origin.X) / bounds.X, (top - origin.Y) / bounds.Y)
+		filler.Size = UDim2.fromScale((right - left + 4) / bounds.X, (bottom - top) / bounds.Y)
 	end
 	if handle then
 		strip = Library:_page_offset(frame, paint)
@@ -4462,6 +4476,9 @@ local function subpixel_capsule(frame, handle, surface, flat)
 	const function paint_color()
 		for _, image in images do
 			SetVisual(image, "ImageColor3", frame.BackgroundColor3)
+		end
+		if filler then
+			SetVisual(filler, "BackgroundColor3", frame.BackgroundColor3)
 		end
 	end
 	Library:OnRepaint(paint_color, frame)
@@ -4484,6 +4501,9 @@ local function subpixel_capsule(frame, handle, surface, flat)
 		end
 		for _, image in images do
 			image:Destroy()
+		end
+		if filler then
+			filler:Destroy()
 		end
 	end)
 	paint()
