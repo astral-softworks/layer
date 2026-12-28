@@ -8700,7 +8700,7 @@ local function CreateSection(window, parent, title, order)
 	end
 	local hovered = false
 	local function headingColor()
-		local color = hovered and Theme.Highlight or Theme.TextBright
+		local color = hovered and Theme.Highlight or Theme.Accent
 		return Library:ReadableThemeColor(color, borderTitle and Theme.Window or Theme.Section, 4.5)
 	end
 	Library:OnRepaint(function()
@@ -9143,8 +9143,8 @@ function Window:Tab(name, icon)
 
 	local side = self.TabStyle == "side"
 	const pill = self.TabStyle == "pill"
-	const idle_key = side and "Text" or "TextDim"
-	const hover_key = side and "TextBright" or "Text"
+	const idle_key = (side or pill) and "Text" or "TextDim"
+	const hover_key = (side or pill) and "TextBright" or "Text"
 
 	local button = New("TextButton", {
 		Size = side and UDim2.new(1, 0, 0, 36) or UDim2.new(0, 0, 1, 0),
@@ -9343,30 +9343,46 @@ function Window:Tab(name, icon)
 		end
 	end
 
+	const function pill_ink()
+		return Library:ReadableThemeColor(Theme.Window, Theme.Highlight, 4.5)
+	end
+	if pill then
+		Library:OnRepaint(function()
+			if self.ActiveTab == tab then
+				tab:SetActive(true, false)
+			end
+		end, button)
+	end
+
 	function tab:SetActive(active, animate, info)
 		info = info or (animate and AnimationInfo("Tab") or TweenInfo.new(0))
+		-- The selected pill is solid Highlight, so its text and icon need a color that reads on it.
+		const on_pill = active and pill
 		local key = active and "TextBright" or idle_key
 		local iconKey = active and "Highlight" or idle_key
+		const label_color = on_pill and pill_ink() or Theme[key]
+		const icon_color = on_pill and label_color or Theme[iconKey]
 		cancelTabVisuals()
 
-		Library:Tag(label, { TextColor3 = key })
+		Library:Tag(label, { TextColor3 = not on_pill and key })
 		if icon then
-			Library:Tag(icon, { ImageColor3 = iconKey })
+			Library:Tag(icon, { ImageColor3 = not on_pill and iconKey })
 		end
 		if icon_fill then
-			Library:Tag(icon_fill, { ImageColor3 = iconKey })
+			Library:Tag(icon_fill, { ImageColor3 = not on_pill and iconKey })
 		end
 		if activeBar then
 			Library:Tag(activeBar, { BackgroundColor3 = "Highlight" })
 		end
 
-		local motion = animate and info or TweenInfo.new(0)
-		setTabVisual("label", label, "TextColor3", Theme[key], motion)
+		-- The solid pill lands quickly, so the text on it changes just as fast to stay readable.
+		local motion = animate and (pill and TweenInfo.new(0.12) or info) or TweenInfo.new(0)
+		setTabVisual("label", label, "TextColor3", label_color, motion)
 		if icon then
-			setTabVisual("icon", icon, "ImageColor3", Theme[iconKey], motion)
+			setTabVisual("icon", icon, "ImageColor3", icon_color, motion)
 		end
 		if icon_fill then
-			setTabVisual("fill_color", icon_fill, "ImageColor3", Theme[iconKey], motion)
+			setTabVisual("fill_color", icon_fill, "ImageColor3", icon_color, motion)
 			setTabVisual("outline", icon, "ImageTransparency", active and 1 or 0, motion)
 			setTabVisual("fill", icon_fill, "ImageTransparency", active and 0 or 1, motion)
 		end
@@ -9385,7 +9401,7 @@ function Window:Tab(name, icon)
 	end
 
 	if side or pill then
-		Track(button.InputBegan:Connect(Ripple(button, nil, pill and function()
+		Track(button.InputBegan:Connect(Ripple(button, pill and "TextBright", pill and function()
 			return tab.pill_min + tab.pill_text + 30
 		end)))
 	end
@@ -9680,11 +9696,11 @@ function Window:IconAction(icon, callback, order)
 	local button = New("ImageButton", {
 		Size = UDim2.fromOffset(20, 20),
 		BackgroundTransparency = 1,
-		ImageColor3 = Theme.TextDim,
+		ImageColor3 = Theme.Text,
 		LayoutOrder = order or 1,
 		ZIndex = 266,
 		Parent = self.FooterLeft,
-		ThemeTag = { ImageColor3 = "TextDim" },
+		ThemeTag = { ImageColor3 = "Text" },
 	})
 
 	local asset = ResolveIcon(icon)
@@ -9698,7 +9714,7 @@ function Window:IconAction(icon, callback, order)
 		Tween(button, { ImageColor3 = Theme.Highlight }, EASE_FAST)
 	end))
 	Track(button.MouseLeave:Connect(function()
-		Tween(button, { ImageColor3 = Theme.TextDim }, EASE_FAST)
+		Tween(button, { ImageColor3 = Theme.Text }, EASE_FAST)
 	end))
 	Track(button.Activated:Connect(function()
 		Library:SafeCallback("action", callback)
@@ -10522,7 +10538,8 @@ function Window:build_pill_tabs(shell, grip)
 	const function style_control(control)
 		control.BackgroundTransparency = surface_alpha(0.14)
 		control.BorderSizePixel = 0
-		Library:Tag(control, { BackgroundColor3 = "Section" })
+		control.BackgroundColor3 = Theme.Field
+		Library:Tag(control, { BackgroundColor3 = "Field" })
 		Corner(control, 23)
 		Shadow(control, nil, 0.62, 16, nil, UDim2.fromOffset(0, 4))
 	end
@@ -10546,12 +10563,12 @@ function Window:build_pill_tabs(shell, grip)
 		Position = UDim2.new(0.5, 0, 1, -12),
 		Size = UDim2.fromOffset(0, 46),
 		ZIndex = 3,
-		BackgroundColor3 = Theme.Section,
+		BackgroundColor3 = Theme.Field,
 		BackgroundTransparency = surface_alpha(0.14),
 		BorderSizePixel = 0,
 		Visible = false,
 		Parent = self.surface,
-		ThemeTag = { BackgroundColor3 = "Section" },
+		ThemeTag = { BackgroundColor3 = "Field" },
 	})
 	Corner(dock, 23)
 	Shadow(dock, nil, 0.62, 16, nil, UDim2.fromOffset(0, 4))
@@ -10575,16 +10592,12 @@ function Window:build_pill_tabs(shell, grip)
 		Parent = scroll,
 	})
 	const marker = New("Frame", {
+		BackgroundColor3 = Theme.Highlight,
 		BorderSizePixel = 0,
 		Visible = false,
 		Parent = track,
-		ThemeTag = { BackgroundColor3 = false },
+		ThemeTag = { BackgroundColor3 = "Highlight" },
 	})
-	const function paint_marker()
-		marker.BackgroundColor3 = Theme.Section:Lerp(Theme.Highlight, 0.22)
-	end
-	Library:OnRepaint(paint_marker, marker)
-	paint_marker()
 	Corner(marker, 18)
 	self.paint_pill = subpixel_capsule(marker, false, dock)
 	-- The front edge arrives before the back edge, so the highlight stretches between tabs.
@@ -12187,11 +12200,13 @@ function Library:Window(opts)
 	gripIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	gripIcon.Position = UDim2.fromScale(0.5, 0.5)
 	gripIcon.ZIndex = grip.ZIndex + 1
-	Library:Tag(gripIcon, { ImageColor3 = "TextDim" })
+	Library:Tag(gripIcon, { ImageColor3 = window.TabStyle == "pill" and "Text" or "TextDim" })
 	local gripHovered = false
 	local function paint_grip()
-		TweenTheme(gripIcon, "ImageColor3", (gripHovered or window.Resizing) and "Highlight" or "TextDim", EASE_FAST)
+		const idle = window.TabStyle == "pill" and "Text" or "TextDim"
+		TweenTheme(gripIcon, "ImageColor3", (gripHovered or window.Resizing) and "Highlight" or idle, EASE_FAST)
 	end
+	paint_grip()
 	Track(grip.MouseEnter:Connect(function()
 		gripHovered = true
 		paint_grip()
