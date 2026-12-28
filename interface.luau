@@ -4973,7 +4973,8 @@ function Elements:ThemeGrid(opts)
 	paint()
 	const api = { Instance = grid, Refresh = paint }
 	function api:Play(scroller)
-		Library:cascade(Library:in_view(tiles, scroller), nil, homes)
+		-- A theme file from before the last update can still be cached, and it passes nothing.
+		Library:cascade(Library:in_view(tiles, scroller or grid.Parent), nil, homes)
 	end
 	return api
 end
