@@ -5445,10 +5445,10 @@ local function Switch(parent, state)
 		Size = UDim2.fromOffset(switch_width, switch_height),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
-		BackgroundColor3 = state and Theme.Accent or Theme.Track,
+		BackgroundColor3 = state and Theme.Highlight or Theme.Track,
 		BorderSizePixel = 0,
 		Parent = parent,
-		ThemeTag = { BackgroundColor3 = state and "Accent" or "Track" },
+		ThemeTag = { BackgroundColor3 = state and "Highlight" or "Track" },
 	})
 	Corner(box, switch_height / 2)
 	-- Use scale so the spring retains fractional horizontal positions.
@@ -5504,7 +5504,7 @@ local function Switch(parent, state)
 	const switch = { Box = box }
 	local paintedState
 	function switch.Paint(state, info, dimmed)
-		local track_key = state and "Accent" or "Track"
+		local track_key = state and "Highlight" or "Track"
 		local thumb_key = thumb_color_key(state)
 		TweenTheme(box, "BackgroundColor3", track_key, info)
 		Tween(box, { BackgroundTransparency = dimmed and 0.38 or 0 }, info)
@@ -17343,7 +17343,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 				if isCurrent() then
 					switch.Paint(enabled, TweenInfo.new(animate and 0.28 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out))
 					switch.Press(false)
-					activity.Pulse(enabled and "Accent" or "TextDim", 1)
+					activity.Pulse(enabled and "Highlight" or "TextDim", 1)
 				end
 			end
 			if not animate or stateOnly then
