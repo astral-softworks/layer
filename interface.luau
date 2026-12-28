@@ -679,6 +679,56 @@ function Library:finish_theme_fade()
 end
 
 -- Runs a theme change, then walks every color over from the old one to the new one.
+-- A fade repaints every frame, so it only touches what is on screen and changes color.
+-- The full repaint at the end catches everything else.
+function Library:fade_painter(from, goal)
+	const seen = {}
+	const function on_screen(object)
+		if object == nil then
+			return false
+		end
+		local shown = seen[object]
+		if shown == nil then
+			if object:IsA("ScreenGui") then
+				shown = object.Enabled
+			else
+				shown = not (object:IsA("GuiObject") and not object.Visible) and on_screen(object.Parent)
+			end
+			seen[object] = shown
+		end
+		return shown
+	end
+	const targets, properties, keys, hooks = {}, {}, {}, {}
+	for instance, entry in Painted do
+		for property, key in entry do
+			if goal[key] ~= from[key] and on_screen(instance) then
+				const index = #targets + 1
+				targets[index], properties[index], keys[index] = instance, property, key
+			end
+		end
+	end
+	for _, callback in self.RepaintHooks do
+		const owner = self.RepaintHookOwners[callback]
+		-- A hook may paint beside its owner, so a hidden owner alone does not rule it out.
+		if owner == nil or on_screen(owner.Parent) then
+			hooks[#hooks + 1] = callback
+		end
+	end
+	const function paint_target(index)
+		targets[index][properties[index]] = Theme[keys[index]]
+	end
+	return function()
+		self._ThemePaintRevision = (self._ThemePaintRevision or 0) + 1
+		IndexTheme()
+		for index = 1, #targets do
+			pcall(paint_target, index)
+		end
+		for index = #hooks, 1, -1 do
+			pcall(hooks[index])
+		end
+	end
+end
+
 function Library:fade_theme(change)
 	self:finish_theme_fade()
 	const from = theme_colors()
@@ -688,6 +738,7 @@ function Library:fade_theme(change)
 	end
 	const fade = { goal = theme_colors() }
 	local elapsed = 0
+	local paint
 	self.theme_fade = fade
 	fade.connection = game:GetService("RunService").PreRender:Connect(function(dt)
 		elapsed += dt
@@ -700,10 +751,11 @@ function Library:fade_theme(change)
 		for key, color in fade.goal do
 			Theme[key] = from[key]:Lerp(color, eased)
 		end
-		self:Repaint()
+		paint()
 	end)
 	set_theme_colors(from)
 	self:Repaint()
+	paint = self:fade_painter(from, fade.goal)
 end
 
 function Library:Tag(instance, props)
@@ -15558,6 +15610,7 @@ const function draw_wave(pixels, w, h, from, to, thickness, color, amplitude, wa
 	const half = thickness * 0.5
 	const turn = 2 * math.pi / wavelength
 	const red, green, blue = color.R * 255, color.G * 255, color.B * 255
+	const rgb = math.round(red) + math.round(green) * 0x100 + math.round(blue) * 0x10000
 	for x = math.max(0, math.floor(from - half - 1)), math.min(w - 1, math.ceil(to + half + 1)) do
 		const at = x + 0.5
 		const angle = at * turn - phase
@@ -15576,6 +15629,11 @@ const function draw_wave(pixels, w, h, from, to, thickness, color, amplitude, wa
 			const alpha = math.clamp(half + 0.5 - distance, 0, 1)
 			if alpha > 0 then
 				const offset = (y * w + x) * 4
+				-- Nothing shows through, so the four bytes go in as one.
+				if alpha == 1 or buffer.readu8(pixels, offset + 3) == 0 then
+					buffer.writeu32(pixels, offset, rgb + math.round(alpha * 255) * 0x1000000)
+					continue
+				end
 				const under = buffer.readu8(pixels, offset + 3) / 255 * (1 - alpha)
 				const total = alpha + under
 				buffer.writeu8(pixels, offset, math.round((red * alpha + buffer.readu8(pixels, offset) * under) / total))
@@ -17098,6 +17156,7 @@ function Library:CreateWatermark(opts)
 	const draw_meter, draw_loader = wave_canvas(meter), wave_canvas(loader)
 	local line_motion
 	const plain = {}
+	local drawn_flat
 	-- A plain bar for games that do not allow editable images.
 	const function draw_plain(line)
 		const bar = plain[line] or New("Frame", {
@@ -17133,6 +17192,15 @@ function Library:CreateWatermark(opts)
 		if area.X < 1 or area.Y < 1 then
 			return
 		end
+		-- A flat line holds still, so it is drawn again only when something about it changes.
+		local flat
+		if line == meter and activity.Wave.Value == 0 then
+			flat = `{activity.Fill.Value} {area} {line.AbsolutePosition} {render_scale} {Theme.Track} {Theme.TextDim}`
+			if flat == drawn_flat then
+				return
+			end
+		end
+		drawn_flat = flat
 		-- Both edges of a flat stroke land on whole pixels, or it looks smeared.
 		const thickness = math.max(1, math.round((line == loader and 5 or 4) * render_scale))
 		const middle = math.round(line.AbsolutePosition.Y % 1 + (area.Y - thickness) * 0.5) + thickness * 0.5
