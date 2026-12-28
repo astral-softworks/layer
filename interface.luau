@@ -17363,7 +17363,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 		else
 			paint_name(enabled and not phase, sameTitle and EASE_FAST or TweenInfo.new(0))
 			if not sliderEdit then
-				activity.Pulse("Accent", phase and 1 or 0)
+				activity.Pulse(phase and "Accent" or enabled and "Highlight" or "TextDim", phase and 1 or 0)
 			end
 		end
 		const halo = activity.halo
@@ -17380,7 +17380,7 @@ function Library:ShowWatermarkToggle(name, enabled, read_toggle, readSlider, sli
 			if not halo.Enabled then
 				gradient.Rotation = -110
 			end
-			self:Tag(halo, { Color = enabled and not phase and "Highlight" or "Accent" })
+			self:Tag(halo, { Color = phase and "Accent" or enabled and "Highlight" or "TextDim" })
 			halo.Enabled = true
 			activity.halo_sweep = Tween(gradient, { Rotation = gradient.Rotation + 360 }, TweenInfo.new(0.60, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, ongoing and -1 or 0))
 			const peak = Tween(halo, { Transparency = ongoing and 0.30 or enabled and 0.16 or 0.32 }, islandMotionInfo(0.09, islandFadeEase))
