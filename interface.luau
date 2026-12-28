@@ -2113,6 +2113,10 @@ AttachScrollHint = function(scroller, opts)
 			const scale = math.max(overlay.AbsoluteSize.Y / 44, 0.01)
 			const gap = (parent.AbsolutePosition.Y + parent.AbsoluteSize.Y - scroller.AbsolutePosition.Y - scroller.AbsoluteSize.Y) / scale
 			set_shade_end(1 - math.clamp(gap / 44, 0, 0.5))
+		elseif flushBottom and opts.Solid then
+			-- Solid behind the arrow, so it never sits on top of a row's text.
+			overlay.Size = UDim2.new(1, -2, 0, 44)
+			set_shade_end(0.6)
 		else
 			set_shade_end(1)
 		end
@@ -10289,7 +10293,8 @@ function Window:Modal(opts)
 	end
 
 	local scroller = New("ScrollingFrame", {
-		Size = UDim2.new(1, -16, 1, -50),
+		-- The list runs to the panel edge, so rows fade out under it and are not cut short of it.
+		Size = UDim2.new(1, -16, 1, -47),
 		Position = UDim2.fromOffset(8, 45),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -10298,12 +10303,13 @@ function Window:Modal(opts)
 		ScrollBarThickness = 0,
 		ScrollBarImageColor3 = Theme.AccentDim,
 		VerticalScrollBarInset = Enum.ScrollBarInset.None,
+		ScrollHint = { Solid = true },
 		ZIndex = 280,
 		Parent = card,
 		ThemeTag = { ScrollBarImageColor3 = "AccentDim" },
 	})
 	List(scroller, 9)
-	Pad(scroller, 4, 8, 8, 8)
+	Pad(scroller, 4, 8, 12, 8)
 
 	local api = {
 		Root = root,
@@ -22352,13 +22358,16 @@ function Library:ServerBrowser(opts)
 		return entry
 	end
 
-	-- The first screenful slides in and its bars fill up.
+	-- The cards on screen slide in and their bars fill up, wherever the list is scrolled.
 	local function play()
-		const entries = {}
+		const frames, by_frame = {}, {}
 		for _, entry in rows do
-			if entry.frame.LayoutOrder <= 7 then
-				entries[#entries + 1] = entry
-			end
+			frames[#frames + 1] = entry.frame
+			by_frame[entry.frame] = entry
+		end
+		const entries = {}
+		for _, frame in Library:in_view(frames, list) do
+			entries[#entries + 1] = by_frame[frame]
 		end
 		table.sort(entries, function(a, b)
 			return a.frame.LayoutOrder < b.frame.LayoutOrder
